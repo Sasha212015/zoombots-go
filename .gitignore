@@ -1,0 +1,8 @@
+cache/
+debug/
+secret.key
+names.txt
+*.y4m
+*.wav
+.rod/
+.env

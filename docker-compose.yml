@@ -1,0 +1,18 @@
+services:
+  zoombots:
+    build: .
+    container_name: zoombots
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./modes:/app/modes
+      - ./debug:/app/debug
+      - ./cache:/app/cache
+      - ./secret.key:/app/secret.key:ro
+      - ./names.txt:/app/names.txt:ro
+      - rod-cache:/root/.cache/rod
+    shm_size: "2gb"
+    restart: unless-stopped
+
+volumes:
+  rod-cache:

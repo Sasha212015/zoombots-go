@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"/>
+<title>Zoom Bots Launcher</title>
+<style>
+  body { font-family: sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; }
+  h2 { text-align: center; margin-bottom: 8px; }
+  .switch-wrap {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    margin: 16px 0 20px; font-weight: 600;
+  }
+  .switch-wrap span { color: #888; }
+  .switch-wrap span.active { color: #111; }
+  .switch { position: relative; width: 52px; height: 28px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; cursor: pointer; inset: 0;
+    background: #ccc; border-radius: 28px; transition: .2s;
+  }
+  .slider:before {
+    content: ""; position: absolute; height: 22px; width: 22px;
+    left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s;
+  }
+  .switch input:checked + .slider { background: #2d8cff; }
+  .switch input:checked + .slider:before { transform: translateX(24px); }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; table-layout: fixed; }
+  th, td { border: 1px solid #ccc; padding: 8px; text-align: left; vertical-align: middle; }
+  th { background: #f4f4f4; }
+  th:nth-child(1), td:nth-child(1) { width: 40px; }
+  th:nth-child(3), td:nth-child(3) { width: 70px; }
+  th:nth-child(4), td:nth-child(4) { width: 100px; }
+  th:nth-child(5), td:nth-child(5) { width: 90px; text-align: center; padding: 4px; }
+  td:nth-child(5) button { width: auto; padding: 6px 10px; white-space: nowrap; }
+  label { display: block; margin-top: 12px; font-weight: 600; }
+  input[type="text"], input[type="number"], select {
+    width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; height: 38px;
+  }
+  .row {
+    margin-top: 16px; display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;
+  }
+  .field { flex: 1; min-width: 120px; }
+  .check {
+    display: flex; align-items: center; gap: 8px; font-weight: 600;
+    margin: 0; height: 38px; padding-bottom: 1px;
+  }
+  .check input { width: auto; margin: 0; }
+  button { padding: 10px 16px; cursor: pointer; height: 38px; box-sizing: border-box; }
+  button.danger { background: #fee; }
+  #status { margin-top: 16px; color: #333; }
+  .hint { color: #666; font-size: 13px; margin-top: 4px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+</style>
+</head>
+<body>
+  <h2>Zoom Bots Launcher</h2>
+  <div class="switch-wrap">
+    <span id="labelSingle" class="active">Однорежимный</span>
+    <label class="switch">
+      <input type="checkbox" id="multiToggle" onchange="onToggle()"/>
+      <span class="slider"></span>
+    </label>
+    <span id="labelMulti">Многорежимный</span>
+  </div>
+  <div id="panelSingle" class="panel active">
+    <label>Режим</label>
+    <select id="modeSingle"></select>
+    <label>Число ботов</label>
+    <input id="countSingle" type="number" min="1" value="3"/>
+    <label class="check" style="margin-top:14px;height:auto;">
+      <input id="fakeSingle" type="checkbox"/> Фейковые имена (names.txt)
+    </label>
+  </div>
+  <div id="panelMulti" class="panel">
+    <p class="hint">Группы → START запустит все сразу.</p>
+    <table>
+      <thead>
+        <tr><th>#</th><th>Режим</th><th>Ботов</th><th>Фейк. имена</th><th></th></tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="row">
+      <div class="field">
+        <label>Режим</label>
+        <select id="mode"></select>
+      </div>
+      <div class="field">
+        <label>Число ботов</label>
+        <input id="count" type="number" min="1" value="3"/>
+      </div>
+      <label class="check"><input id="fake" type="checkbox"/> Фейковые имена</label>
+      <button type="button" onclick="addGroup()">Добавить группу</button>
+    </div>
+  </div>
+  <label>Zoom / zoomp.pp.ua link</label>
+  <input id="url" type="text" placeholder="https://zoom.us/j/... или https://zoomp.pp.ua/..."/>
+  <div class="row">
+    <button type="button" onclick="startBots()">START</button>
+    <button type="button" onclick="stopBots()">STOP</button>
+  </div>
+  <div id="status">Ready</div>
+<script>
+function isMulti() { return document.getElementById('multiToggle').checked; }
+function onToggle() {
+  const multi = isMulti();
+  document.getElementById('panelSingle').classList.toggle('active', !multi);
+  document.getElementById('panelMulti').classList.toggle('active', multi);
+  document.getElementById('labelSingle').classList.toggle('active', !multi);
+  document.getElementById('labelMulti').classList.toggle('active', multi);
+}
+async function fillModes(selId) {
+  const r = await fetch('/modes');
+  const d = await r.json();
+  const sel = document.getElementById(selId);
+  const prev = sel.value;
+  sel.innerHTML = '';
+  (d.modes || []).forEach(m => {
+    const o = document.createElement('option');
+    o.value = m; o.textContent = m;
+    sel.appendChild(o);
+  });
+  if (prev) sel.value = prev;
+}
+async function loadModes() {
+  await fillModes('mode');
+  await fillModes('modeSingle');
+}
+async function loadGroups() {
+  const r = await fetch('/groups');
+  const list = await r.json();
+  const tb = document.getElementById('tbody');
+  tb.innerHTML = '';
+  (list || []).forEach((g, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td>' + (i+1) + '</td>' +
+      '<td>' + g.mode + '</td>' +
+      '<td>' + g.count + '</td>' +
+      '<td>' + (g.fake_names ? 'да' : 'нет') + '</td>' +
+      '<td><button type="button" class="danger" onclick="delGroup(' + g.id + ')">Удалить</button></td>';
+    tb.appendChild(tr);
+  });
+}
+async function addGroup() {
+  const mode = document.getElementById('mode').value;
+  const count = document.getElementById('count').value;
+  const fake = document.getElementById('fake').checked ? '1' : '0';
+  const r = await fetch('/groups/add', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: 'mode=' + encodeURIComponent(mode)
+      + '&count=' + encodeURIComponent(count)
+      + '&fake_names=' + encodeURIComponent(fake)
+  });
+  if (!r.ok) alert(await r.text());
+  loadGroups();
+}
+async function delGroup(id) {
+  const r = await fetch('/groups/del', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: 'id=' + encodeURIComponent(id)
+  });
+  if (!r.ok) alert(await r.text());
+  loadGroups();
+}
+async function startBots() {
+  const url = document.getElementById('url').value;
+  let body = 'url=' + encodeURIComponent(url);
+  if (!isMulti()) {
+    body += '&single=1'
+      + '&mode=' + encodeURIComponent(document.getElementById('modeSingle').value)
+      + '&count=' + encodeURIComponent(document.getElementById('countSingle').value)
+      + '&fake_names=' + encodeURIComponent(document.getElementById('fakeSingle').checked ? '1' : '0');
+  }
+  const r = await fetch('/start', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: body
+  });
+  if (!r.ok) alert(await r.text());
+  refresh();
+}
+async function stopBots() {
+  await fetch('/stop', { method: 'POST' });
+  refresh();
+}
+async function refresh() {
+  const r = await fetch('/status');
+  const d = await r.json();
+  document.getElementById('status').textContent = d.status;
+}
+onToggle();
+loadModes();
+loadGroups();
+setInterval(loadModes, 3000);
+setInterval(loadGroups, 2000);
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
