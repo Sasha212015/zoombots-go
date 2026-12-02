@@ -5,7 +5,7 @@
 #   # edit GITHUB_TOKEN / GITHUB_USER in build.sh
 #   chmod +x build.sh && ./build.sh
 #
-# Modes are COPYed into the image from ./modes at build time.
+# Baked into image at build time: modes/, secret.key, names.txt
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -25,8 +25,16 @@ if [[ ! -d modes ]] || [[ -z "$(ls -A modes 2>/dev/null)" ]]; then
   echo "error: ./modes is empty — needed to bake into image"
   exit 1
 fi
+if [[ ! -f secret.key ]]; then
+  echo "error: ./secret.key missing — needed to bake into image"
+  exit 1
+fi
+if [[ ! -f names.txt ]]; then
+  echo "warn: ./names.txt missing — creating empty file for image bake"
+  : > names.txt
+fi
 
-echo "==> Building $IMAGE:$VERSION_TAG (with modes/)"
+echo "==> Building $IMAGE:$VERSION_TAG (modes + secret.key + names.txt)"
 docker build -t "$IMAGE:$VERSION_TAG" -t "$IMAGE:latest" .
 
 if [[ -z "$GITHUB_TOKEN" ]]; then

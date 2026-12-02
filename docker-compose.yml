@@ -6,11 +6,9 @@ services:
     ports:
       - "8765:8765"
     volumes:
-      # modes live inside the image — do not mount over /app/modes
+      # modes, secret.key, names.txt are inside the image
       - ./debug:/app/debug
       - ./cache:/app/cache
-      - ./secret.key:/app/secret.key:ro
-      - ./names.txt:/app/names.txt:ro
       - rod-cache:/root/.cache/rod
     shm_size: "2gb"
     restart: unless-stopped
