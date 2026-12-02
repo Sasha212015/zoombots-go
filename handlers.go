@@ -211,9 +211,28 @@ func sanitizeMode(key string) string {
 func handleModes(w http.ResponseWriter, r *http.Request) {
 	scanModes()
 	modesMu.RLock()
-	defer modesMu.RUnlock()
+	list := append([]string(nil), modesList...)
+	modesMu.RUnlock()
+	type modeRow struct {
+		Name          string `json:"name"`
+		Y4MPercent    int    `json:"y4m_percent"`
+		Y4MReady      bool   `json:"y4m_ready"`
+		Y4MConverting bool   `json:"y4m_converting"`
+		Y4MError      string `json:"y4m_error,omitempty"`
+	}
+	rows := make([]modeRow, 0, len(list))
+	for _, name := range list {
+		st := getY4MStatus(name)
+		rows = append(rows, modeRow{
+			Name:          name,
+			Y4MPercent:    st.Percent,
+			Y4MReady:      st.Ready,
+			Y4MConverting: st.Converting,
+			Y4MError:      st.Error,
+		})
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"modes": modesList})
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"modes": rows})
 }
 
 func handleGroups(w http.ResponseWriter, r *http.Request) {
