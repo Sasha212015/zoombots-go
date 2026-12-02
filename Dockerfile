@@ -3,7 +3,7 @@ WORKDIR /src
 COPY go.mod go.sum* ./
 RUN go mod download || true
 COPY . .
-RUN sh assemble.sh && go mod tidy && CGO_ENABLED=0 go build -o /zoombots .
+RUN go mod tidy && CGO_ENABLED=0 go build -o /zoombots .
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \

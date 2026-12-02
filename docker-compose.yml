@@ -1,6 +1,7 @@
 services:
   zoombots:
     build: .
+    image: ghcr.io/sasha212015/zoombots-go:latest
     container_name: zoombots
     ports:
       - "8765:8765"

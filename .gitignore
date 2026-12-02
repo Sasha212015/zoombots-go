@@ -6,3 +6,10 @@ names.txt
 *.wav
 .rod/
 .env
+modes/
+# large media — keep local / volume only
+*.mp4
+*.mp3
+main.go.part*
+/zoombots
+/zoombots-test
