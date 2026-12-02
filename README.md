@@ -31,3 +31,15 @@ docker compose up -d
 ## Source files
 
 `main.go` `handlers.go` `worker.go` `media.go` `nav.go` `bot.go` `ui_actions.go`
+
+## GitHub Pages status dashboard
+
+The static status dashboard lives in `docs/`. In the repository settings, enable
+GitHub Pages with the `main` branch and `/docs` as the publishing source. Edit
+`docs/sites.json` to add sites; each entry needs a display `name` and the site's
+base `url`. The dashboard requests `<url>/status` and marks a site unavailable
+when that request fails. An optional `statusUrl` field can override the endpoint.
+
+The `/status` endpoint includes `status_since` and allows cross-origin GET
+requests so the GitHub Pages dashboard can poll it. A site in `Stopping...`
+remains “В работе” for two minutes, then becomes “В работе (Возможно завис)”.

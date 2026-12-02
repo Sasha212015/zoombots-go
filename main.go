@@ -40,14 +40,15 @@ type BotGroup struct {
 }
 
 var (
-	banned    = map[int]bool{}
-	bannedMu  sync.Mutex
-	nextID    = 1
-	idMu      sync.Mutex
-	running   atomic.Bool
-	cancelFn  context.CancelFunc
-	statusMu  sync.Mutex
-	statusMsg = "Ready"
+	banned      = map[int]bool{}
+	bannedMu    sync.Mutex
+	nextID      = 1
+	idMu        sync.Mutex
+	running     atomic.Bool
+	cancelFn    context.CancelFunc
+	statusMu    sync.Mutex
+	statusMsg   = "Ready"
+	statusSince = time.Now().UTC()
 
 	modesDir    = "modes"
 	modesMu     sync.RWMutex
@@ -68,13 +69,14 @@ var (
 func setStatus(s string) {
 	statusMu.Lock()
 	statusMsg = s
+	statusSince = time.Now().UTC()
 	statusMu.Unlock()
 }
 
-func getStatus() string {
+func getStatus() (string, time.Time) {
 	statusMu.Lock()
 	defer statusMu.Unlock()
-	return statusMsg
+	return statusMsg, statusSince
 }
 
 func main() {

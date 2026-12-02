@@ -312,8 +312,23 @@ func handleGroupDel(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodGet {
+		http.Error(w, "GET only", http.StatusMethodNotAllowed)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": getStatus()})
+	status, since := getStatus()
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"status":       status,
+		"status_since": since.Format(time.RFC3339),
+	})
 }
 
 func handleStop(w http.ResponseWriter, r *http.Request) {
