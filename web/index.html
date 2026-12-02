@@ -51,6 +51,19 @@
   .hint { color: #666; font-size: 13px; margin-top: 4px; }
   .panel { display: none; }
   .panel.active { display: block; }
+  .y4m-pct { color: #888; font-size: 12px; margin-left: 6px; }
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4);
+    align-items: center; justify-content: center; z-index: 50;
+  }
+  .modal-bg.show { display: flex; }
+  .modal {
+    background: #fff; border-radius: 8px; padding: 20px 22px; max-width: 420px;
+    width: 90%; box-shadow: 0 8px 30px rgba(0,0,0,.2);
+  }
+  .modal h3 { margin: 0 0 10px; font-size: 18px; }
+  .modal p { margin: 0 0 16px; color: #333; line-height: 1.4; }
+  .modal .actions { display: flex; gap: 10px; justify-content: flex-end; }
 </style>
 </head>
 <body>
@@ -96,11 +109,25 @@
   <label>Zoom / zoomp.pp.ua link</label>
   <input id="url" type="text" placeholder="https://zoom.us/j/... или https://zoomp.pp.ua/..."/>
   <div class="row">
-    <button type="button" onclick="startBots()">START</button>
+    <button type="button" onclick="startBots(false)">START</button>
     <button type="button" onclick="stopBots()">STOP</button>
   </div>
   <div id="status">Ready</div>
+
+  <div id="y4mModal" class="modal-bg">
+    <div class="modal">
+      <h3>y4m ещё не готов</h3>
+      <p id="y4mModalText">Конвертация видео в y4m не закончена. Можно подождать или продолжить со старой схемой (первые 10 кадров).</p>
+      <div class="actions">
+        <button type="button" onclick="closeY4MModal()">Подождать</button>
+        <button type="button" class="danger" onclick="startBots(true); closeY4MModal();">Всё равно продолжить</button>
+      </div>
+    </div>
+  </div>
+
 <script>
+let modesCache = [];
+
 function isMulti() { return document.getElementById('multiToggle').checked; }
 function onToggle() {
   const multi = isMulti();
@@ -109,22 +136,30 @@ function onToggle() {
   document.getElementById('labelSingle').classList.toggle('active', !multi);
   document.getElementById('labelMulti').classList.toggle('active', multi);
 }
-async function fillModes(selId) {
-  const r = await fetch('/modes');
-  const d = await r.json();
+function modeLabel(m) {
+  if (m.y4m_ready) return m.name;
+  const pct = typeof m.y4m_percent === 'number' ? m.y4m_percent : 0;
+  return m.name + ' — ' + pct + '%';
+}
+function fillSelect(selId) {
   const sel = document.getElementById(selId);
   const prev = sel.value;
   sel.innerHTML = '';
-  (d.modes || []).forEach(m => {
+  modesCache.forEach(m => {
     const o = document.createElement('option');
-    o.value = m; o.textContent = m;
+    o.value = m.name;
+    o.textContent = modeLabel(m);
     sel.appendChild(o);
   });
   if (prev) sel.value = prev;
 }
 async function loadModes() {
-  await fillModes('mode');
-  await fillModes('modeSingle');
+  const r = await fetch('/modes');
+  const d = await r.json();
+  const list = d.modes || [];
+  modesCache = list.map(m => typeof m === 'string' ? {name: m, y4m_ready: true, y4m_percent: 100} : m);
+  fillSelect('mode');
+  fillSelect('modeSingle');
 }
 async function loadGroups() {
   const r = await fetch('/groups');
@@ -132,10 +167,15 @@ async function loadGroups() {
   const tb = document.getElementById('tbody');
   tb.innerHTML = '';
   (list || []).forEach((g, i) => {
+    const st = modesCache.find(m => m.name === g.mode);
+    let modeCell = g.mode;
+    if (st && !st.y4m_ready) {
+      modeCell = g.mode + ' <span class="y4m-pct">' + (st.y4m_percent || 0) + '%</span>';
+    }
     const tr = document.createElement('tr');
     tr.innerHTML =
       '<td>' + (i+1) + '</td>' +
-      '<td>' + g.mode + '</td>' +
+      '<td>' + modeCell + '</td>' +
       '<td>' + g.count + '</td>' +
       '<td>' + (g.fake_names ? 'да' : 'нет') + '</td>' +
       '<td><button type="button" class="danger" onclick="delGroup(' + g.id + ')">Удалить</button></td>';
@@ -165,9 +205,18 @@ async function delGroup(id) {
   if (!r.ok) alert(await r.text());
   loadGroups();
 }
-async function startBots() {
+function closeY4MModal() {
+  document.getElementById('y4mModal').classList.remove('show');
+}
+function openY4MModal(msg) {
+  document.getElementById('y4mModalText').textContent = msg ||
+    'y4m ещё не готов. Можно подождать или продолжить со старой схемой (первые 10 кадров).';
+  document.getElementById('y4mModal').classList.add('show');
+}
+async function startBots(force) {
   const url = document.getElementById('url').value;
   let body = 'url=' + encodeURIComponent(url);
+  if (force) body += '&force=1';
   if (!isMulti()) {
     body += '&single=1'
       + '&mode=' + encodeURIComponent(document.getElementById('modeSingle').value)
@@ -179,6 +228,15 @@ async function startBots() {
     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
     body: body
   });
+  if (r.status === 409) {
+    let msg = 'y4m ещё не готов.';
+    try {
+      const d = await r.json();
+      if (d.message) msg = d.message + '. Можно подождать или продолжить со старой схемой (первые 10 кадров).';
+    } catch (e) {}
+    openY4MModal(msg);
+    return;
+  }
   if (!r.ok) alert(await r.text());
   refresh();
 }
@@ -192,10 +250,8 @@ async function refresh() {
   document.getElementById('status').textContent = d.status;
 }
 onToggle();
-loadModes();
-loadGroups();
-setInterval(loadModes, 3000);
-setInterval(loadGroups, 2000);
+loadModes().then(loadGroups);
+setInterval(() => { loadModes().then(loadGroups); }, 2000);
 setInterval(refresh, 1000);
 </script>
 </body>
