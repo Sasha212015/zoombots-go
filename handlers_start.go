@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -82,6 +83,22 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	force := r.FormValue("force") == "1" || r.FormValue("force") == "true"
+	modeNames := make([]string, 0, len(gs))
+	for _, g := range gs {
+		modeNames = append(modeNames, g.Mode)
+	}
+	if ok, bad := modesY4MReady(modeNames); !ok && !force {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(409)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"error":   "y4m_not_ready",
+			"modes":   bad,
+			"message": "y4m ещё не готов для: " + strings.Join(bad, ", "),
+		})
+		return
+	}
+
 	setStatus("Preparing media...")
 
 	type readyGroup struct {
@@ -99,7 +116,7 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		}
 		setStatus("Preparing media: " + g.Mode)
 		fmt.Println("[start] prepare", g.Mode)
-		cam, wav, err := prepareMedia(g.Mode)
+		cam, wav, err := prepareMedia(g.Mode, force)
 		if err != nil {
 			http.Error(w, "media ["+g.Mode+"]: "+err.Error(), 500)
 			setStatus("Ready")
