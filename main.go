@@ -88,6 +88,7 @@ func main() {
 	loadNamesFile("names.txt")
 
 	scanModes()
+	startY4MPreconvert()
 	go func() {
 		for {
 			time.Sleep(3 * time.Second)
