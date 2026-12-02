@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 # Build image (modes + secret.key + names.txt baked in) and push to GHCR.
 #
-#   export GITHUB_TOKEN=ghp_...   # package:write
-#   export GITHUB_USER=Sasha212015  # optional
+# Token and optional user from .env (gitignored):
+#   GITHUB_TOKEN=ghp_...
+#   GITHUB_USER=Sasha212015
+#
 #   ./build.sh [tag]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
+
+if [[ -f .env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source .env
+  set +a
+fi
 
 GITHUB_USER="${GITHUB_USER:-Sasha212015}"
 GITHUB_TOKEN="${GITHUB_TOKEN:-}"
@@ -36,7 +45,7 @@ echo "==> Building $IMAGE:$VERSION_TAG (modes + secret.key + names.txt)"
 docker build -t "$IMAGE:$VERSION_TAG" -t "$IMAGE:latest" .
 
 if [[ -z "$GITHUB_TOKEN" ]]; then
-  echo "GITHUB_TOKEN empty — built locally only:"
+  echo "GITHUB_TOKEN empty (.env or env) — built locally only:"
   echo "  $IMAGE:$VERSION_TAG"
   exit 0
 fi
