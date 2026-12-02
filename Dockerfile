@@ -16,7 +16,9 @@ WORKDIR /app
 COPY --from=build /zoombots /app/zoombots
 COPY entrypoint.sh /app/entrypoint.sh
 COPY web /app/web
-RUN chmod +x /app/entrypoint.sh && mkdir -p /app/modes /app/cache /app/debug
+# modes baked into image (build context must contain modes/)
+COPY modes /app/modes
+RUN chmod +x /app/entrypoint.sh && mkdir -p /app/cache /app/debug
 ENV DISPLAY=:99
 EXPOSE 8765
 ENTRYPOINT ["/app/entrypoint.sh"]

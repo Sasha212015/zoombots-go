@@ -6,7 +6,7 @@ services:
     ports:
       - "8765:8765"
     volumes:
-      - ./modes:/app/modes
+      # modes live inside the image — do not mount over /app/modes
       - ./debug:/app/debug
       - ./cache:/app/cache
       - ./secret.key:/app/secret.key:ro

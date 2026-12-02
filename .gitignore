@@ -6,10 +6,12 @@ names.txt
 *.wav
 .rod/
 .env
+# large media not on GitHub — still used locally for docker build (COPY modes)
 modes/
-# large media — keep local / volume only
 *.mp4
 *.mp3
 main.go.part*
 /zoombots
 /zoombots-test
+# local secrets / token script
+build.sh
