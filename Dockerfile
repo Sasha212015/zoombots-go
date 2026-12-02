@@ -6,6 +6,7 @@ COPY . .
 RUN go mod tidy && CGO_ENABLED=0 go build -o /zoombots .
 
 FROM debian:bookworm-slim
+LABEL org.opencontainers.image.source="https://github.com/Sasha212015/zoombots-go"
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates ffmpeg xvfb \
     fonts-liberation libasound2 libatk-bridge2.0-0 libatk1.0-0 libcups2 \
