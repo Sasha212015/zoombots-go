@@ -13,5 +13,3 @@ modes/
 main.go.part*
 /zoombots
 /zoombots-test
-# local secrets / token script
-build.sh
