@@ -50,7 +50,7 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 				return true
 			}
 			_ = el.SelectAllText()
-			page.KeyActions().Press((input.Backspace).MustDo()
+			page.KeyActions().Press(input.Backspace).MustDo()
 			runes := []rune(name)
 			for i := 0; i < len(runes); {
 				select {
