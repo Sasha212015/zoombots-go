@@ -1,17 +1,31 @@
 services:
   zoombots:
     build: .
-    image: ghcr.io/sasha212015/zoombots-go:latest
+    pull_policy: always
     container_name: zoombots
-    ports:
-      - "8765:8765"
     volumes:
-      # modes, secret.key, names.txt are inside the image
       - ./debug:/app/debug
       - ./cache:/app/cache
       - rod-cache:/root/.cache/rod
     shm_size: "2gb"
     restart: unless-stopped
+    networks:
+      - bots
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+    depends_on:
+      - zoombots
+    restart: unless-stopped
+    networks:
+      - bots
+
+networks:
+  bots:
 
 volumes:
   rod-cache:

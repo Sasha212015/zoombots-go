@@ -1,0 +1,49 @@
+services:
+  zoombots:
+    image: ghcr.io/sasha212015/zoombots-go:latest
+    pull_policy: always
+    container_name: zoombots
+    volumes:
+      - ./debug:/app/debug
+      - ./cache:/app/cache
+      - rod-cache:/root/.cache/rod
+    shm_size: "2gb"
+    restart: unless-stopped
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+    networks:
+      - bots
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=токен-текстом
+    depends_on:
+      - zoombots
+    restart: unless-stopped
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+    networks:
+      - bots
+
+  watchtower:
+    image: nickfedor/watchtower:latest
+    restart: unless-stopped
+    pull_policy: always
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - WATCHTOWER_LABEL_ENABLE=true
+      - WATCHTOWER_CLEANUP=true
+      - WATCHTOWER_POLL_INTERVAL=7200
+      - WATCHTOWER_UPDATE_ON_START=true
+    networks:
+      - bots
+
+networks:
+  bots:
+
+volumes:
+  rod-cache:
