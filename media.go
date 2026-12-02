@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -187,7 +188,9 @@ func convertFullY4M(mode, mp4 string) error {
 	tmp := dst + ".tmp"
 
 	cmd := exec.Command("ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-		"-progress", "pipe:1", "-i", mp4, "-vf", vf, "-an", tmp)
+		"-progress", "pipe:1", "-i", mp4, "-vf", vf, "-an", "-f", "yuv4mpegpipe", tmp)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		setY4MStatus(mode, 0, false, false, err.Error())
@@ -225,8 +228,13 @@ func convertFullY4M(mode, mp4 string) error {
 	_ = lastOutMs
 	if err := cmd.Wait(); err != nil {
 		_ = os.Remove(tmp)
-		setY4MStatus(mode, 0, false, false, err.Error())
-		return fmt.Errorf("ffmpeg full y4m: %w", err)
+		detail := strings.TrimSpace(stderr.String())
+		message := err.Error()
+		if detail != "" {
+			message += ": " + detail
+		}
+		setY4MStatus(mode, 0, false, false, message)
+		return fmt.Errorf("ffmpeg full y4m: %s", message)
 	}
 	if err := os.Rename(tmp, dst); err != nil {
 		_ = os.Remove(tmp)
