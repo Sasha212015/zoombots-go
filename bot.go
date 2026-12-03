@@ -101,15 +101,12 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	if err := page.Navigate(u); err != nil {
 		return "error"
 	}
-	page.MustWaitLoad()
 	grantMedia(page, u)
 	grantMedia(page, "https://app.zoom.us")
 
 	humanDelay(300, 600)
 	microMove(page)
-	clickByText(page, []string{"Accept", "Принять", "Прийняти"}, 2*time.Second)
-	humanDelay(200, 400)
-	if !waitForJoinForm(ctx, page, 25*time.Second) && !isJoiningOrInMeeting(page) {
+	if !waitForJoinForm(ctx, page, 5*time.Minute) && !isJoiningOrInMeeting(page) {
 		saveDebug(page, id, "join-form-timeout")
 		return "error"
 	}

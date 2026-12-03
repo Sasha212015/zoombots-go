@@ -14,15 +14,6 @@ import (
 	"github.com/go-rod/rod/lib/proto"
 )
 
-var nameInputSelectors = []string{
-	"#input-for-name",
-	"input[name='name']",
-	"input[autocomplete='name']",
-	"input[placeholder*='name' i]",
-	"input[aria-label*='name' i]",
-	"input[type='text']",
-}
-
 func waitForJoinForm(ctx context.Context, page *rod.Page, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
@@ -31,29 +22,36 @@ func waitForJoinForm(ctx context.Context, page *rod.Page, timeout time.Duration)
 			return false
 		default:
 		}
+		// Zoom can render its consent prompt only after the initial shell. Keep
+		// dismissing it while waiting instead of checking just once after nav.
+		clickByText(page, []string{"Accept", "Принять", "Прийняти"}, 200*time.Millisecond)
 		if stillOnJoinForm(page) {
 			return true
 		}
-		if isJoiningOrInMeeting(page) {
-			return false
-		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(time.Second)
 	}
 	return stillOnJoinForm(page)
 }
 
 func firstNameInput(page *rod.Page) (*rod.Element, error) {
-	for _, selector := range nameInputSelectors {
-		el, err := page.Timeout(500 * time.Millisecond).Element(selector)
-		if err == nil && el != nil {
-			return el, nil
+	res, err := page.Eval(`() => {
+		const selectors = ["#input-for-name", "input[name='name']", "input[autocomplete='name']",
+			"input[placeholder*='name' i]", "input[aria-label*='name' i]", "input[type='text']"];
+		for (const selector of selectors) {
+			for (const el of document.querySelectorAll(selector)) {
+				const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+				if (r.width && r.height && s.display !== 'none' && s.visibility !== 'hidden') return selector;
+			}
 		}
+		return '';
+	}`)
+	if err != nil || res == nil || res.Value.Str() == "" {
+		return nil, fmt.Errorf("Zoom name input not found")
 	}
-	return nil, fmt.Errorf("Zoom name input not found")
+	return page.Element(res.Value.Str())
 }
 
 func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
-	selectors := nameInputSelectors
 	for attempt := 0; attempt < 3; attempt++ {
 		select {
 		case <-ctx.Done():
@@ -63,11 +61,7 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 		if isJoiningOrInMeeting(page) {
 			return true
 		}
-		for _, sel := range selectors {
-			el, err := page.Timeout(4 * time.Second).Element(sel)
-			if err != nil || el == nil {
-				continue
-			}
+		if el, err := firstNameInput(page); err == nil && el != nil {
 			_ = el.Click(proto.InputMouseButtonLeft, 1)
 			humanDelay(80, 150)
 			_ = el.SelectAllText()
@@ -110,6 +104,8 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 			if readInputValue(el) == name {
 				return true
 			}
+		} else if isJoiningOrInMeeting(page) {
+			return true
 		}
 		humanDelay(250, 450)
 	}

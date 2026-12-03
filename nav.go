@@ -40,26 +40,20 @@ func grantMedia(page *rod.Page, origin string) {
 }
 
 func stillOnJoinForm(page *rod.Page) bool {
-	for _, selector := range nameInputSelectors {
-		el, err := page.Timeout(250 * time.Millisecond).Element(selector)
-		if err == nil && el != nil {
-			visible, evalErr := el.Eval(`() => {
-				const r = this.getBoundingClientRect(), s = getComputedStyle(this);
-				return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
-			}`)
-			if evalErr == nil && visible != nil && visible.Value.Bool() {
-				return true
-			}
-		}
-	}
-	return false
+	res, err := page.Eval(`() => [...document.querySelectorAll(
+		"#input-for-name, input[name='name'], input[autocomplete='name'], input[placeholder*='name' i], input[aria-label*='name' i], input[type='text']"
+	)].some(el => {
+		const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+		return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+	})`)
+	return err == nil && res != nil && res.Value.Bool()
 }
 
 func isJoiningOrInMeeting(page *rod.Page) bool {
 	t := strings.ToLower(pageText(page))
 	keys := []string{
 		"joining", "joining meeting", "connecting", "please wait",
-		"подключ", "загруз", "ожидан", "joining the meeting",
+		"ожидан", "joining the meeting",
 	}
 	for _, k := range keys {
 		if strings.Contains(t, k) {
