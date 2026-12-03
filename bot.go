@@ -109,6 +109,10 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	microMove(page)
 	clickByText(page, []string{"Accept", "Принять", "Прийняти"}, 2*time.Second)
 	humanDelay(200, 400)
+	if !waitForJoinForm(ctx, page, 25*time.Second) && !isJoiningOrInMeeting(page) {
+		saveDebug(page, id, "join-form-timeout")
+		return "error"
+	}
 
 	select {
 	case <-ctx.Done():
@@ -130,7 +134,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		return "bot_blocked"
 	}
 
-	if el, err := page.Timeout(1500 * time.Millisecond).Element("#input-for-name"); err == nil && el != nil {
+	if el, err := firstNameInput(page); err == nil && el != nil {
 		_ = el.Click(proto.InputMouseButtonLeft, 1)
 		humanDelay(50, 100)
 		page.KeyActions().Press(input.Enter).MustDo()

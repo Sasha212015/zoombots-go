@@ -40,8 +40,19 @@ func grantMedia(page *rod.Page, origin string) {
 }
 
 func stillOnJoinForm(page *rod.Page) bool {
-	_, err := page.Timeout(600 * time.Millisecond).Element("#input-for-name")
-	return err == nil
+	for _, selector := range nameInputSelectors {
+		el, err := page.Timeout(250 * time.Millisecond).Element(selector)
+		if err == nil && el != nil {
+			visible, evalErr := el.Eval(`() => {
+				const r = this.getBoundingClientRect(), s = getComputedStyle(this);
+				return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+			}`)
+			if evalErr == nil && visible != nil && visible.Value.Bool() {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isJoiningOrInMeeting(page *rod.Page) bool {
@@ -55,5 +66,13 @@ func isJoiningOrInMeeting(page *rod.Page) bool {
 			return true
 		}
 	}
-	return !stillOnJoinForm(page)
+	// An absent name field alone does not mean the bot joined. Zoom often
+	// renders an empty/loading shell briefly before mounting the form.
+	meetingKeys := []string{"leave meeting", "end meeting", "mute", "unmute", "stop video", "выйти из конференции", "покинуть конференцию"}
+	for _, k := range meetingKeys {
+		if strings.Contains(t, k) {
+			return true
+		}
+	}
+	return false
 }

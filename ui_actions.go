@@ -14,15 +14,53 @@ import (
 	"github.com/go-rod/rod/lib/proto"
 )
 
+var nameInputSelectors = []string{
+	"#input-for-name",
+	"input[name='name']",
+	"input[autocomplete='name']",
+	"input[placeholder*='name' i]",
+	"input[aria-label*='name' i]",
+	"input[type='text']",
+}
+
+func waitForJoinForm(ctx context.Context, page *rod.Page, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return false
+		default:
+		}
+		if stillOnJoinForm(page) {
+			return true
+		}
+		if isJoiningOrInMeeting(page) {
+			return false
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return stillOnJoinForm(page)
+}
+
+func firstNameInput(page *rod.Page) (*rod.Element, error) {
+	for _, selector := range nameInputSelectors {
+		el, err := page.Timeout(500 * time.Millisecond).Element(selector)
+		if err == nil && el != nil {
+			return el, nil
+		}
+	}
+	return nil, fmt.Errorf("Zoom name input not found")
+}
+
 func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
-	selectors := []string{"#input-for-name", `input[type="text"]`}
+	selectors := nameInputSelectors
 	for attempt := 0; attempt < 3; attempt++ {
 		select {
 		case <-ctx.Done():
 			return false
 		default:
 		}
-		if !stillOnJoinForm(page) || isJoiningOrInMeeting(page) {
+		if isJoiningOrInMeeting(page) {
 			return true
 		}
 		for _, sel := range selectors {
@@ -75,7 +113,7 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 		}
 		humanDelay(250, 450)
 	}
-	if !stillOnJoinForm(page) || isJoiningOrInMeeting(page) {
+	if isJoiningOrInMeeting(page) {
 		return true
 	}
 	return false
