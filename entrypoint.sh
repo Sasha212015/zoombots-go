@@ -41,5 +41,8 @@ if [ "$xvfb_running" != true ]; then
   done
 fi
 
+# Expose the Xvfb desktop over VNC for local troubleshooting.
+x11vnc -display :99 -forever -shared -nopw -listen 0.0.0.0 -rfbport 5900 -quiet &
+
 cd /app
 exec ./zoombots

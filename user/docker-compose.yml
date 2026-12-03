@@ -3,6 +3,8 @@ services:
     image: ghcr.io/sasha212015/zoombots-go:latest
     pull_policy: always
     container_name: zoombots
+    ports:
+      - "127.0.0.1:5900:5900"
     volumes:
       - ./debug:/app/debug
       - ./cache:/app/cache
