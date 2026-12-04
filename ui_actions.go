@@ -58,10 +58,10 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 			return false
 		default:
 		}
-		if isJoiningOrInMeeting(page) {
-			return true
-		}
-		if el, err := firstNameInput(page); err == nil && el != nil {
+		// A transient "connecting" label can appear while Zoom is still
+		// showing the pre-join form. Always handle a visible name field first.
+		el, err := firstNameInput(page)
+		if err == nil && el != nil {
 			_ = el.Click(proto.InputMouseButtonLeft, 1)
 			humanDelay(80, 150)
 			_ = el.SelectAllText()
@@ -109,7 +109,7 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 		}
 		humanDelay(250, 450)
 	}
-	if isJoiningOrInMeeting(page) {
+	if _, err := firstNameInput(page); err != nil && isJoiningOrInMeeting(page) {
 		return true
 	}
 	return false

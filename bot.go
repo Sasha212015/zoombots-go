@@ -119,7 +119,9 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	name := nextDisplayName(id, prefix, fake)
 	if !setNameReliable(ctx, page, name) {
-		if stillOnJoinForm(page) && !isJoiningOrInMeeting(page) {
+		// Never submit the join form while a name input is still visible and
+		// unverified, even if Zoom's page text says "connecting".
+		if stillOnJoinForm(page) || !isJoiningOrInMeeting(page) {
 			saveDebug(page, id, "name-fail")
 			return "error"
 		}
