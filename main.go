@@ -100,7 +100,7 @@ func main() {
 	}()
 
 	http.HandleFunc("/", handleIndex)
-	http.HandleFunc("/desktop.mjpg", handleDesktopStream)
+	http.HandleFunc("/desktop.jpg", handleDesktopFrame)
 	http.HandleFunc("/start", handleStart)
 	http.HandleFunc("/stop", handleStop)
 	http.HandleFunc("/status", handleStatus)

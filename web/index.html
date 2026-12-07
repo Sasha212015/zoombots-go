@@ -121,8 +121,8 @@
 
   <section class="desktop-view" aria-label="Камера рабочего стола">
     <h3>Камера рабочего стола</h3>
-    <div class="desktop-frame"><img src="/desktop.mjpg" alt="Трансляция рабочего стола ботов"/></div>
-    <div class="desktop-hint">Только просмотр · обновление 2 кадра/с</div>
+    <div class="desktop-frame"><img id="desktopFrame" src="/desktop.jpg" alt="Трансляция рабочего стола ботов"/></div>
+    <div class="desktop-hint">Только просмотр · обновление 1 кадр/с</div>
   </section>
 
   <div id="y4mModal" class="modal-bg">
@@ -264,6 +264,9 @@ onToggle();
 loadModes().then(loadGroups);
 setInterval(() => { loadModes().then(loadGroups); }, 2000);
 setInterval(refresh, 1000);
+setInterval(() => {
+  document.getElementById('desktopFrame').src = '/desktop.jpg?t=' + Date.now();
+}, 1000);
 </script>
 </body>
 </html>

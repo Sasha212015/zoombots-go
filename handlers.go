@@ -1,8 +1,7 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/sha256"
@@ -26,52 +25,21 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, pageHTML)
 }
 
-// handleDesktopStream exposes a view-only JPEG stream of the Xvfb desktop.
-func handleDesktopStream(w http.ResponseWriter, r *http.Request) {
-	cmd := exec.CommandContext(r.Context(), "ffmpeg", "-hide_banner", "-loglevel", "error",
-		"-f", "x11grab", "-framerate", "2", "-video_size", "1920x1080", "-i", ":99.0",
-		"-vf", "scale=960:-1", "-q:v", "7", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1")
-	pipe, err := cmd.StdoutPipe()
+// handleDesktopFrame returns one view-only frame and releases FFmpeg immediately.
+func handleDesktopFrame(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error",
+		"-f", "x11grab", "-video_size", "1920x1080", "-i", ":99.0",
+		"-vf", "scale=960:-1", "-frames:v", "1", "-q:v", "7", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1")
+	frame, err := cmd.Output()
 	if err != nil {
-		http.Error(w, "Не удалось запустить поток рабочего стола", http.StatusServiceUnavailable)
+		http.Error(w, "Не удалось получить кадр рабочего стола", http.StatusServiceUnavailable)
 		return
 	}
-	cmd.Stderr = os.Stderr
-	if err := cmd.Start(); err != nil {
-		http.Error(w, "Не удалось запустить поток рабочего стола", http.StatusServiceUnavailable)
-		return
-	}
-	defer func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	}()
-
-	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		return
-	}
-	reader := bufio.NewReader(pipe)
-	frame := make([]byte, 0, 128*1024)
-	for {
-		b, err := reader.ReadByte()
-		if err != nil {
-			return
-		}
-		frame = append(frame, b)
-		if len(frame) >= 2 && frame[len(frame)-2] == 0xff && frame[len(frame)-1] == 0xd9 {
-			_, _ = fmt.Fprintf(w, "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", len(frame))
-			if _, err := bytes.NewReader(frame).WriteTo(w); err != nil {
-				return
-			}
-			if _, err := w.Write([]byte("\r\n")); err != nil {
-				return
-			}
-			flusher.Flush()
-			frame = frame[:0]
-		}
-	}
+	_, _ = w.Write(frame)
 }
 
 func loadNamesFile(path string) {
