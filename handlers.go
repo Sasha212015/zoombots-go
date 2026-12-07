@@ -17,8 +17,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+var desktopCaptureMu sync.Mutex
 
 func handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -27,11 +30,16 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 
 // handleDesktopFrame returns one view-only frame and releases FFmpeg immediately.
 func handleDesktopFrame(w http.ResponseWriter, r *http.Request) {
+	if !desktopCaptureMu.TryLock() {
+		http.Error(w, "Кадр уже обновляется", http.StatusServiceUnavailable)
+		return
+	}
+	defer desktopCaptureMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error",
 		"-f", "x11grab", "-video_size", "1920x1080", "-i", ":99.0",
-		"-vf", "scale=960:-1", "-frames:v", "1", "-q:v", "7", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1")
+		"-vf", "scale=640:-1", "-frames:v", "1", "-threads", "1", "-q:v", "10", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1")
 	frame, err := cmd.Output()
 	if err != nil {
 		http.Error(w, "Не удалось получить кадр рабочего стола", http.StatusServiceUnavailable)
@@ -359,12 +367,5 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 		cancelFn()
 	}
 	setStatus("Stopping...")
-	go func() {
-		time.Sleep(8 * time.Second)
-		if running.Load() {
-			running.Store(false)
-			setStatus("Stopped")
-		}
-	}()
 	fmt.Fprint(w, "ok")
 }

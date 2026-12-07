@@ -122,7 +122,7 @@
   <section class="desktop-view" aria-label="Камера рабочего стола">
     <h3>Камера рабочего стола</h3>
     <div class="desktop-frame"><img id="desktopFrame" src="/desktop.jpg" alt="Трансляция рабочего стола ботов"/></div>
-    <div class="desktop-hint">Только просмотр · обновление 1 кадр/с</div>
+    <div class="desktop-hint">Только просмотр · обновление каждые 5 секунд</div>
   </section>
 
   <div id="y4mModal" class="modal-bg">
@@ -266,7 +266,7 @@ setInterval(() => { loadModes().then(loadGroups); }, 2000);
 setInterval(refresh, 1000);
 setInterval(() => {
   document.getElementById('desktopFrame').src = '/desktop.jpg?t=' + Date.now();
-}, 1000);
+}, 5000);
 </script>
 </body>
 </html>
