@@ -28,8 +28,8 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		return "error"
 	}
 
-	w := []int{1280, 1366, 1440, 1536}[rand.Intn(4)]
-	h := []int{720, 768, 800, 864, 900}[rand.Intn(5)]
+	w := []int{1280, 1366, 1440, 1536, 1600, 1920}[rand.Intn(6)]
+	h := []int{720, 768, 800, 864, 900, 1080}[rand.Intn(6)]
 	ua := userAgents[rand.Intn(len(userAgents))]
 	locale := locales[rand.Intn(len(locales))]
 	tz := timezones[rand.Intn(len(timezones))]
@@ -48,6 +48,19 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		Set("disable-popup-blocking", "").
 		Set("disable-notifications", "").
 		Set("disable-dev-shm-usage", "true").
+		Set("disable-background-networking", "true").
+		Set("disable-background-timer-throttling", "true").
+		Set("disable-backgrounding-occluded-windows", "true").
+		Set("disable-breakpad", "true").
+		Set("disable-component-extensions-with-background-pages", "true").
+		Set("disable-features", "IsolateOrigins,site-per-process,TranslateUI,BlinkGenPropertyTrees").
+		Set("disable-hang-monitor", "true").
+		Set("disable-ipc-flooding-protection", "true").
+		Set("disable-renderer-backgrounding", "true").
+		Set("enable-features", "NetworkService,NetworkServiceInProcess").
+		Set("force-color-profile", "srgb").
+		Set("metrics-recording-only", "true").
+		Set("mute-audio", "false").
 		Set("window-size", fmt.Sprintf("%d,%d", w, h)).
 		Set("lang", locale).
 		Set("user-agent", ua).
@@ -74,28 +87,168 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	grantMedia(page, "https://app.zoom.us")
 	grantMedia(page, "https://zoom.us")
 
+	// Расширенный anti-detect fingerprint spoof
 	page.MustEval(`(locale) => {
+		// webdriver
 		Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-		window.chrome = { runtime: {}, app: { isInstalled: false }, csi: function(){}, loadTimes: function(){} };
-		Object.defineProperty(navigator, 'languages', { get: () => [locale, locale.split('-')[0], 'en-US', 'en'] });
+
+		// chrome object (более полный)
+		window.chrome = {
+			runtime: {
+				OnInstalledReason: { CHROME_UPDATE: 'chrome_update', INSTALL: 'install', SHARED_MODULE_UPDATE: 'shared_module_update', UPDATE: 'update' },
+				OnRestartReason: { APP_UPDATE: 'app_update', OS_UPDATE: 'os_update', PERIODIC: 'periodic' },
+				PlatformArch: { ARM: 'arm', ARM64: 'arm64', MIPS: 'mips', MIPS64: 'mips64', X86_32: 'x86-32', X86_64: 'x86-64' },
+				PlatformNaclArch: { ARM: 'arm', MIPS: 'mips', MIPS64: 'mips64', X86_32: 'x86-32', X86_64: 'x86-64' },
+				PlatformOs: { ANDROID: 'android', CROS: 'cros', LINUX: 'linux', MAC: 'mac', OPENBSD: 'openbsd', WIN: 'win' },
+				RequestUpdateCheckStatus: { NO_UPDATE: 'no_update', THROTTLED: 'throttled', UPDATE_AVAILABLE: 'update_available' }
+			},
+			app: { isInstalled: false, InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' }, RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' } },
+			csi: function() {},
+			loadTimes: function() {}
+		};
+
+		// languages
+		const langs = [locale, locale.split('-')[0], 'en-US', 'en'].filter((v, i, a) => a.indexOf(v) === i);
+		Object.defineProperty(navigator, 'languages', { get: () => langs });
+		Object.defineProperty(navigator, 'language', { get: () => locale });
+
+		// plugins (реалистичный PluginArray)
 		Object.defineProperty(navigator, 'plugins', {
 			get: () => {
-				const p = [
-					{ name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer' },
-					{ name: 'Chrome PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai' },
-					{ name: 'Native Client', filename: 'internal-nacl-plugin' }
+				const arr = [
+					{ name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+					{ name: 'Chrome PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: '' },
+					{ name: 'Native Client', filename: 'internal-nacl-plugin', description: '' }
 				];
-				p.length = 3;
-				return p;
+				arr.item = (i) => arr[i] || null;
+				arr.namedItem = (n) => arr.find(p => p.name === n) || null;
+				arr.refresh = () => {};
+				Object.setPrototypeOf(arr, PluginArray.prototype);
+				return arr;
 			}
 		});
-		Object.defineProperty(navigator, 'platform', { get: () => (navigator.userAgent.includes('Windows') ? 'Win32' : 'Linux x86_64') });
+
+		// platform / hardware
+		const isWin = navigator.userAgent.includes('Windows');
+		Object.defineProperty(navigator, 'platform', { get: () => isWin ? 'Win32' : 'Linux x86_64' });
 		Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => [4, 6, 8, 12, 16][Math.floor(Math.random()*5)] });
 		Object.defineProperty(navigator, 'deviceMemory', { get: () => [4, 8, 16][Math.floor(Math.random()*3)] });
 		Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 });
+
+		// permissions
+		const origQuery = window.navigator.permissions.query;
+		window.navigator.permissions.query = (parameters) => (
+			parameters.name === 'notifications' ?
+				Promise.resolve({ state: Notification.permission }) :
+				origQuery(parameters)
+		);
+
+		// WebGL vendor/renderer
+		const getParameterProxyHandler = {
+			apply: function(target, ctx, args) {
+				const param = args[0];
+				const result = Reflect.apply(target, ctx, args);
+				// UNMASKED_VENDOR_WEBGL
+				if (param === 37445) return 'Intel Inc.';
+				// UNMASKED_RENDERER_WEBGL
+				if (param === 37446) return 'Intel Iris OpenGL Engine';
+				return result;
+			}
+		};
+		try {
+			const addProxy = (obj, prop) => {
+				const proto = Object.getPrototypeOf(obj);
+				if (proto && proto[prop]) {
+					Object.defineProperty(proto, prop, {
+						value: new Proxy(proto[prop], getParameterProxyHandler)
+					});
+				}
+			};
+			const canvas = document.createElement('canvas');
+			const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+			if (gl) addProxy(gl, 'getParameter');
+			const gl2 = canvas.getContext('webgl2');
+			if (gl2) addProxy(gl2, 'getParameter');
+		} catch (e) {}
+
+		// Canvas noise (лёгкий, стабильный на origin)
+		const toDataURL = HTMLCanvasElement.prototype.toDataURL;
+		HTMLCanvasElement.prototype.toDataURL = function() {
+			const ctx = this.getContext('2d');
+			if (ctx) {
+				const shift = { r: Math.floor(Math.random()*10)-5, g: Math.floor(Math.random()*10)-5, b: Math.floor(Math.random()*10)-5, a: Math.floor(Math.random()*10)-5 };
+				const w = this.width, h = this.height;
+				if (w > 0 && h > 0 && w < 500 && h < 500) {
+					const imageData = ctx.getImageData(0, 0, Math.min(w,16), Math.min(h,16));
+					for (let i = 0; i < imageData.data.length; i += 4) {
+						imageData.data[i+0] = imageData.data[i+0] + shift.r;
+						imageData.data[i+1] = imageData.data[i+1] + shift.g;
+						imageData.data[i+2] = imageData.data[i+2] + shift.b;
+						imageData.data[i+3] = imageData.data[i+3] + shift.a;
+					}
+					ctx.putImageData(imageData, 0, 0);
+				}
+			}
+			return toDataURL.apply(this, arguments);
+		};
+
+		// AudioContext mild noise
+		try {
+			const origGetChannelData = AudioBuffer.prototype.getChannelData;
+			AudioBuffer.prototype.getChannelData = function() {
+				const results = origGetChannelData.apply(this, arguments);
+				for (let i = 0; i < results.length; i += 100) {
+					results[i] = results[i] + Math.random() * 0.0001;
+				}
+				return results;
+			};
+		} catch (e) {}
+
+		// mediaDevices (чтобы не было пустого списка)
+		try {
+			if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+				const origEnum = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+				navigator.mediaDevices.enumerateDevices = async () => {
+					const devices = await origEnum();
+					if (devices && devices.length > 0) return devices;
+					return [
+						{ deviceId: 'default', kind: 'audioinput', label: 'Default - Microphone', groupId: 'group1' },
+						{ deviceId: 'default', kind: 'audiooutput', label: 'Default - Speaker', groupId: 'group1' },
+						{ deviceId: 'default', kind: 'videoinput', label: 'Integrated Camera', groupId: 'group2' }
+					];
+				};
+			}
+		} catch (e) {}
+
+		// connection
+		try {
+			Object.defineProperty(navigator, 'connection', {
+				get: () => ({
+					effectiveType: '4g',
+					rtt: 50 + Math.floor(Math.random()*50),
+					downlink: 8 + Math.random()*4,
+					saveData: false
+				})
+			});
+		} catch (e) {}
 	}`, locale)
 
 	_ = proto.EmulationSetTimezoneOverride{TimezoneID: tz}.Call(page)
+
+	// Client hints / UA metadata если возможно
+	_ = proto.EmulationSetUserAgentOverride{
+		UserAgent: ua,
+		AcceptLanguage: locale,
+		Platform: func() string {
+			if strings.Contains(ua, "Windows") {
+				return "Windows"
+			}
+			if strings.Contains(ua, "Macintosh") {
+				return "macOS"
+			}
+			return "Linux"
+		}(),
+	}.Call(page)
 
 	u := wcURL(rawURL)
 	if err := page.Navigate(u); err != nil {
@@ -104,7 +257,9 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	grantMedia(page, u)
 	grantMedia(page, "https://app.zoom.us")
 
-	humanDelay(300, 600)
+	humanDelay(400, 900)
+	microMove(page)
+	humanDelay(100, 250)
 	microMove(page)
 	if !waitForJoinForm(ctx, page, 5*time.Minute) && !isJoiningOrInMeeting(page) {
 		saveDebug(page, id, "join-form-timeout")
@@ -126,7 +281,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			return "error"
 		}
 	}
-	humanDelay(150, 300)
+	humanDelay(200, 450)
 
 	if isAccountLoginWall(page) {
 		saveDebug(page, id, "login-wall")
@@ -135,12 +290,12 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	if el, err := firstNameInput(page); err == nil && el != nil {
 		_ = el.Click(proto.InputMouseButtonLeft, 1)
-		humanDelay(50, 100)
+		humanDelay(80, 160)
 		page.KeyActions().Press(input.Enter).MustDo()
-		humanDelay(500, 900)
+		humanDelay(600, 1100)
 	} else {
 		page.KeyActions().Press(input.Enter).MustDo()
-		humanDelay(500, 900)
+		humanDelay(600, 1100)
 	}
 
 	if isAccountLoginWall(page) {
@@ -165,7 +320,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 				break
 			}
 			page.KeyActions().Press(input.Enter).MustDo()
-			humanDelay(400, 700)
+			humanDelay(450, 850)
 		}
 		if !joined {
 			if isAccountLoginWall(page) {
