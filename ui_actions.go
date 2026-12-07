@@ -63,10 +63,33 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 		el, err := firstNameInput(page)
 		if err == nil && el != nil {
 			_ = el.Click(proto.InputMouseButtonLeft, 1)
-			humanDelay(80, 150)
+			humanDelay(90, 180)
 			_ = el.SelectAllText()
 			page.KeyActions().Press(input.Backspace).MustDo()
-			humanDelay(30, 60)
+			humanDelay(40, 90)
+			// Prefer native Input with per-character jitter for more human typing
+			runes := []rune(name)
+			for i := 0; i < len(runes); {
+				select {
+				case <-ctx.Done():
+					return false
+				default:
+				}
+				end := i + 1 + rand.Intn(3) // 1-3 chars at a time
+				if end > len(runes) {
+					end = len(runes)
+				}
+				if err := el.Input(string(runes[i:end])); err != nil {
+					break
+				}
+				i = end
+				humanDelay(25, 75)
+			}
+			humanDelay(150, 320)
+			if readInputValue(el) == name {
+				return true
+			}
+			// fallback: force via prototype setter
 			_, _ = el.Eval(`(v) => {
 				const input = this;
 				input.focus();
@@ -81,33 +104,10 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 			if readInputValue(el) == name {
 				return true
 			}
-			_ = el.SelectAllText()
-			page.KeyActions().Press(input.Backspace).MustDo()
-			runes := []rune(name)
-			for i := 0; i < len(runes); {
-				select {
-				case <-ctx.Done():
-					return false
-				default:
-				}
-				end := i + 6
-				if end > len(runes) {
-					end = len(runes)
-				}
-				if err := el.Input(string(runes[i:end])); err != nil {
-					break
-				}
-				i = end
-				humanDelay(20, 40)
-			}
-			humanDelay(120, 250)
-			if readInputValue(el) == name {
-				return true
-			}
 		} else if isJoiningOrInMeeting(page) {
 			return true
 		}
-		humanDelay(250, 450)
+		humanDelay(280, 520)
 	}
 	if _, err := firstNameInput(page); err != nil && isJoiningOrInMeeting(page) {
 		return true
@@ -228,11 +228,26 @@ func ensureVideo(page *rod.Page) {
 }
 
 func microMove(page *rod.Page) {
-	for i := 0; i < 1+rand.Intn(2); i++ {
-		x := 300 + rand.Intn(700)
-		y := 200 + rand.Intn(500)
-		_ = page.Mouse.MoveTo(proto.NewPoint(float64(x), float64(y)))
-		humanDelay(20, 80)
+	// Более естественные траектории мыши: несколько шагов с паузами
+	steps := 2 + rand.Intn(4)
+	cx, cy := 400+rand.Intn(400), 250+rand.Intn(300)
+	for i := 0; i < steps; i++ {
+		cx += rand.Intn(180) - 90
+		cy += rand.Intn(120) - 60
+		if cx < 50 {
+			cx = 50
+		}
+		if cy < 50 {
+			cy = 50
+		}
+		if cx > 1800 {
+			cx = 1800
+		}
+		if cy > 1000 {
+			cy = 1000
+		}
+		_ = page.Mouse.MoveTo(proto.NewPoint(float64(cx), float64(cy)))
+		humanDelay(30, 120)
 	}
 }
 
