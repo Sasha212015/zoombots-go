@@ -12,3 +12,5 @@ modes/
 main.go.part*
 /zoombots
 /zoombots-test
+docs/node_modules/
+docs/dist/

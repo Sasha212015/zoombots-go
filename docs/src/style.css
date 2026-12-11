@@ -1,0 +1,27 @@
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&display=swap');
+
+html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
+body { background: #141218; }
+.app-shell { min-height: 100vh; padding-bottom: 96px; }
+.main-content { padding: 28px 16px 24px !important; }
+.page-heading { display: flex; align-items: center; justify-content: space-between; margin: 0 0 18px; }
+.site-list { display: flex; flex-direction: column; gap: 10px; }
+.site-pill { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 12px 16px; background: #211f26 !important; }
+.site-icon { flex: 0 0 auto; color: #d0bcff; }
+.site-copy { min-width: 0; flex: 1; }
+.site-name { font-size: 15px !important; font-weight: 500 !important; }
+.site-detail { margin-top: 2px !important; color: #cac4d0; font-size: 12px !important; }
+.site-status { margin-left: 6px; }
+.server-selector { padding: 0; }
+.server-select-button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 12px 16px; text-align: left; }
+.server-select-arrow { flex: 0 0 auto; margin-left: auto; color: #cac4d0; }
+.server-page { display: flex; height: calc(100dvh - 76px); min-height: 0; flex-direction: column; padding-bottom: 8px !important; }
+.server-frame-wrap { min-height: 0; flex: 1; margin-top: 16px; overflow: hidden; border-radius: 20px; background: #211f26; }
+.server-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.server-menu-paper { width: min(800px, calc(100vw - 32px)); max-height: min(60vh, 420px) !important; padding: 8px 0; background: #141218 !important; }
+.server-menu-item { width: calc(100% - 16px); margin: 4px 8px !important; padding: 0 !important; overflow: hidden; border-radius: 20px !important; }
+.server-option-pill { min-height: 68px; }
+.bottom-nav-wrap { position: fixed; z-index: 5; right: 0; bottom: 0; left: 0; width: 100%; border-radius: 20px 20px 0 0 !important; overflow: hidden; }
+@media (min-width: 700px) {
+  .main-content { padding: 32px 32px 24px !important; }
+}
