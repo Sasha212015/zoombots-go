@@ -141,7 +141,7 @@ docker compose up -d --force-recreate zoombots
 
 React-сайт находится в `docs/`. Workflow `.github/workflows/pages.yml` устанавливает зависимости, собирает Vite-приложение и публикует результат в GitHub Pages при изменениях в этой папке. В настройках репозитория откройте **Settings → Pages** и выберите **GitHub Actions** как источник публикации. Для репозитория `zoombots-go` Vite собирает ресурсы с базовым путём `/zoombots-go/`.
 
-Список серверов хранится в `docs/sites.json`:
+Список серверов хранится в `docs/public/sites.json` и копируется Vite в опубликованный сайт:
 
 ```json
 [
