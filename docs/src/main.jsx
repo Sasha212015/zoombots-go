@@ -26,6 +26,14 @@ import DnsRounded from '@mui/icons-material/DnsRounded';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import './style.css';
 
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((error) => {
+      console.error('Не удалось зарегистрировать service worker:', error);
+    });
+  });
+}
+
 const REFRESH_MS = 30_000;
 
 const theme = createTheme({
