@@ -2,73 +2,112 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="theme-color" content="#141218"/>
 <title>Zoom Bots Launcher</title>
 <style>
-  body { font-family: sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; }
-  h2 { text-align: center; margin-bottom: 8px; }
+  @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&display=swap');
+  :root {
+    color-scheme: dark;
+    --md-bg: #141218;
+    --md-surface: #211f26;
+    --md-surface-high: #2b2930;
+    --md-primary: #d0bcff;
+    --md-primary-light: #eaddff;
+    --md-primary-dark: #b69df8;
+    --md-text: #e6e0e9;
+    --md-text-secondary: #cac4d0;
+    --md-outline: #49454f;
+    --md-success: #9bd7ad;
+    --md-warning: #f4bd70;
+    --md-error: #ffb4ab;
+    font-family: Roboto, "Segoe UI", sans-serif;
+    color: var(--md-text);
+    background: var(--md-bg);
+  }
+  * { box-sizing: border-box; }
+  body { max-width: 720px; min-width: 320px; min-height: 100vh; margin: 0 auto; padding: 28px 16px 40px; background: var(--md-bg); color: var(--md-text); font-family: inherit; }
+  h2 { margin: 0; color: var(--md-text); font-size: 1.35rem; font-weight: 500; text-align: center; }
+  h3 { color: var(--md-text); }
   .switch-wrap {
     display: flex; align-items: center; justify-content: center; gap: 12px;
-    margin: 16px 0 20px; font-weight: 600;
+    margin: 16px 0 24px; font-weight: 500;
   }
-  .switch-wrap span { color: #888; }
-  .switch-wrap span.active { color: #111; }
+  .switch-wrap span { color: var(--md-text-secondary); }
+  .switch-wrap span.active { color: var(--md-primary); }
   .switch { position: relative; width: 52px; height: 28px; flex-shrink: 0; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .slider {
     position: absolute; cursor: pointer; inset: 0;
-    background: #ccc; border-radius: 28px; transition: .2s;
+    background: var(--md-surface-high); border: 2px solid var(--md-text-secondary); border-radius: 28px; transition: .2s;
   }
   .slider:before {
     content: ""; position: absolute; height: 22px; width: 22px;
-    left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s;
+    left: 1px; bottom: 1px; background: var(--md-text-secondary); border-radius: 50%; transition: .2s;
   }
-  .switch input:checked + .slider { background: #2d8cff; }
-  .switch input:checked + .slider:before { transform: translateX(24px); }
-  table { width: 100%; border-collapse: collapse; margin-top: 12px; table-layout: fixed; }
-  th, td { border: 1px solid #ccc; padding: 8px; text-align: left; vertical-align: middle; }
-  th { background: #f4f4f4; }
+  .switch input:focus-visible + .slider { outline: 2px solid var(--md-primary); outline-offset: 3px; }
+  .switch input:checked + .slider { background: var(--md-primary-dark); border-color: var(--md-primary-dark); }
+  .switch input:checked + .slider:before { transform: translateX(24px); background: var(--md-bg); }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 12px; table-layout: fixed; overflow: hidden; border: 1px solid var(--md-outline); border-radius: 16px; }
+  th, td { border-bottom: 1px solid var(--md-outline); padding: 10px 8px; text-align: left; vertical-align: middle; }
+  th { background: var(--md-surface-high); color: var(--md-text-secondary); font-size: 12px; font-weight: 500; }
+  tbody tr { background: var(--md-surface); }
+  tbody tr:last-child td { border-bottom: 0; }
   th:nth-child(1), td:nth-child(1) { width: 40px; }
-  th:nth-child(3), td:nth-child(3) { width: 70px; }
-  th:nth-child(4), td:nth-child(4) { width: 100px; }
-  th:nth-child(5), td:nth-child(5) { width: 90px; text-align: center; padding: 4px; }
-  td:nth-child(5) button { width: auto; padding: 6px 10px; white-space: nowrap; }
-  label { display: block; margin-top: 12px; font-weight: 600; }
+  th:nth-child(3), td:nth-child(3) { width: 58px; }
+  th:nth-child(4), td:nth-child(4) { width: 84px; }
+  th:nth-child(5), td:nth-child(5) { width: 86px; text-align: center; padding: 4px; }
+  td:nth-child(5) button { width: auto; padding: 6px 8px; white-space: nowrap; font-size: 12px; }
+  label { display: block; margin-top: 16px; color: var(--md-text-secondary); font-size: 14px; font-weight: 500; }
   input[type="text"], input[type="number"], select {
-    width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; height: 38px;
+    width: 100%; padding: 0 14px; margin-top: 6px; height: 52px; border: 1px solid var(--md-outline); border-radius: 12px;
+    background: var(--md-surface); color: var(--md-text); font: inherit; outline: none;
   }
+  input::placeholder { color: #938f99; }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus { border: 2px solid var(--md-primary); }
   .row {
     margin-top: 16px; display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;
   }
   .field { flex: 1; min-width: 120px; }
   .check {
-    display: flex; align-items: center; gap: 8px; font-weight: 600;
-    margin: 0; height: 38px; padding-bottom: 1px;
+    display: flex; align-items: center; gap: 10px; font-weight: 400;
+    margin: 0; min-height: 52px; padding: 0 4px;
   }
-  .check input { width: auto; margin: 0; }
-  button { padding: 10px 16px; cursor: pointer; height: 38px; box-sizing: border-box; }
-  button.danger { background: #fee; }
-  #status { margin-top: 16px; color: #333; }
-  .hint { color: #666; font-size: 13px; margin-top: 4px; }
+  .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--md-primary); }
+  button { min-height: 48px; padding: 0 20px; cursor: pointer; border: 0; border-radius: 999px; background: var(--md-primary); color: #381e72; font: inherit; font-weight: 500; transition: filter .15s, transform .15s; }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: scale(.98); }
+  button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 3px; }
+  button.danger { background: #5a3035; color: var(--md-error); }
+  #status { margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: var(--md-surface); color: var(--md-success); }
+  .hint { color: var(--md-text-secondary); font-size: 13px; margin: 14px 0; }
   .panel { display: none; }
   .panel.active { display: block; }
-  .y4m-pct { color: #888; font-size: 12px; margin-left: 6px; }
+  .y4m-pct { color: var(--md-warning); font-size: 12px; margin-left: 6px; }
   .modal-bg {
-    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4);
+    display: none; position: fixed; inset: 0; padding: 16px; background: rgba(0,0,0,.6); backdrop-filter: blur(4px);
     align-items: center; justify-content: center; z-index: 50;
   }
   .modal-bg.show { display: flex; }
   .modal {
-    background: #fff; border-radius: 8px; padding: 20px 22px; max-width: 420px;
-    width: 90%; box-shadow: 0 8px 30px rgba(0,0,0,.2);
+    background: var(--md-surface-high); border: 1px solid var(--md-outline); border-radius: 28px; padding: 24px;
+    max-width: 420px; width: 100%; box-shadow: 0 12px 40px rgba(0,0,0,.4);
   }
-  .modal h3 { margin: 0 0 10px; font-size: 18px; }
-  .modal p { margin: 0 0 16px; color: #333; line-height: 1.4; }
+  .modal h3 { margin: 0 0 10px; font-size: 20px; font-weight: 500; }
+  .modal p { margin: 0 0 20px; color: var(--md-text-secondary); line-height: 1.5; }
   .modal .actions { display: flex; gap: 10px; justify-content: flex-end; }
   .desktop-view { margin: 28px 0 24px; }
-  .desktop-view h3 { margin: 0 0 8px; font-size: 16px; }
-  .desktop-frame { overflow: hidden; border-radius: 8px; background: #111; line-height: 0; }
+  .desktop-view h3 { margin: 0 0 12px; font-size: 16px; font-weight: 500; }
+  .desktop-frame { overflow: hidden; border: 1px solid var(--md-outline); border-radius: 20px; background: var(--md-surface); line-height: 0; }
   .desktop-frame img { display: block; width: 100%; height: auto; min-height: 120px; object-fit: contain; }
-  .desktop-hint { margin-top: 6px; color: #777; font-size: 12px; }
+  .desktop-hint { margin-top: 8px; color: var(--md-text-secondary); font-size: 12px; }
+  @media (max-width: 480px) {
+    body { padding: 24px 14px 32px; }
+    .row { gap: 8px; }
+    .row > button { flex: 1 1 auto; }
+    .modal .actions { flex-wrap: wrap; }
+    .modal .actions button { flex: 1 1 140px; }
+  }
 </style>
 </head>
 <body>
