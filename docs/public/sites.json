@@ -1,4 +1,5 @@
 [
   { "name": "Dev Сервер", "address": "https://nonprod-shailushai.155grades.pp.ua" },
-  { "name": "Доп Сервер", "address": "https://shailushai.155grades.pp.ua" }
+  { "name": "Доп Сервер 1", "address": "https://shailushai1.155grades.pp.ua" },
+  { "name": "Доп Сервер 2", "address": "https://shailushai2.155grades.pp.ua" }
 ]
