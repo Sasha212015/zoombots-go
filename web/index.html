@@ -31,19 +31,20 @@
   h3 { color: var(--md-text); }
   .switch-wrap {
     display: flex; align-items: center; justify-content: center; gap: 12px;
-    margin: 16px 0 24px; font-weight: 500;
+    margin: 16px 0 24px; font-weight: 500; line-height: 1;
   }
   .switch-wrap span { color: var(--md-text-secondary); }
   .switch-wrap span.active { color: var(--md-primary); }
-  .switch { position: relative; width: 52px; height: 28px; flex-shrink: 0; }
-  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch { position: relative; display: block; width: 52px; height: 28px; margin: 0; flex-shrink: 0; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
   .slider {
     position: absolute; cursor: pointer; inset: 0;
     background: var(--md-surface-high); border: 2px solid var(--md-text-secondary); border-radius: 28px; transition: .2s;
   }
   .slider:before {
     content: ""; position: absolute; height: 22px; width: 22px;
-    left: 1px; bottom: 1px; background: var(--md-text-secondary); border-radius: 50%; transition: .2s;
+    left: 1px; top: 0; bottom: 0; margin: auto 0;
+    background: var(--md-text-secondary); border-radius: 50%; transition: .2s;
   }
   .switch input:focus-visible + .slider { outline: 2px solid var(--md-primary); outline-offset: 3px; }
   .switch input:checked + .slider { background: var(--md-primary-dark); border-color: var(--md-primary-dark); }
