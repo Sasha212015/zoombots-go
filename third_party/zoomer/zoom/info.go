@@ -42,7 +42,8 @@ func (session *ZoomSession) generateSignatureSDK() string {
 	exp := iat + 2*60*60
 
 	header := []byte(`{"alg":"HS256","typ":"JWT"}`)
-	payload := []byte(fmt.Sprintf(`{"appKey":%s,"iat":%d,"exp":%d,"tokenExp":%d,"mn":%s,"role":0}`, strconv.Quote(session.ZoomApiKey), iat, exp, exp, meetingNumber))
+	key := strconv.Quote(session.ZoomApiKey)
+	payload := []byte(fmt.Sprintf(`{"appKey":%s,"sdkKey":%s,"iat":%d,"exp":%d,"tokenExp":%d,"mn":%s,"role":0}`, key, key, iat, exp, exp, strconv.Quote(meetingNumber)))
 	message := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(payload)
 
 	h := hmac.New(sha256.New, []byte(session.ZoomApiSecret))
@@ -119,7 +120,7 @@ func (session *ZoomSession) GetMeetingInfoData() (*MeetingInfo, string, error) {
 	}
 
 	if meetingInfo.ErrorCode > 0 {
-		return nil, "", fmt.Errorf(meetingInfo.ErrorMessage)
+		return nil, "", fmt.Errorf("Zoom wc/info error %d (tid=%s): %s", meetingInfo.ErrorCode, meetingInfo.Result.Tid, meetingInfo.ErrorMessage)
 	}
 
 	var cookieString string
