@@ -14,7 +14,7 @@ import (
 	"github.com/go-rod/stealth"
 )
 
-func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake bool) string {
+func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake bool, manual bool) string {
 	select {
 	case <-ctx.Done():
 		return "stopped"
@@ -87,7 +87,6 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	grantMedia(page, "https://app.zoom.us")
 	grantMedia(page, "https://zoom.us")
 
-	// Расширенный anti-detect fingerprint spoof (рабочая версия от 7 дек)
 	page.MustEval(`(locale) => {
 		Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
 
@@ -255,6 +254,35 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	case <-ctx.Done():
 		return "stopped"
 	default:
+	}
+
+	// --- MANUAL TEST: только spoof + форма, без авто-имени/Join ---
+	if manual {
+		fmt.Println("[bot]", id, "MANUAL: form ready — enter name & join via VNC")
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return "stopped"
+			case <-ticker.C:
+				text := pageText(page)
+				low := strings.ToLower(text)
+				if strings.Contains(low, "automated bots") || strings.Contains(low, "ботам не разрешено") ||
+					strings.Contains(low, "ботам запрещено") || botBlockRe.MatchString(text) || captchaRe.MatchString(text) {
+					saveDebug(page, id, "bot-blocked")
+					fmt.Println("[bot]", id, "MANUAL: blocked by Zoom")
+					return "bot_blocked"
+				}
+				if kickedRe.MatchString(text) {
+					saveDebug(page, id, "kicked")
+					return "kicked"
+				}
+				if endedRe.MatchString(text) {
+					return "ended"
+				}
+			}
+		}
 	}
 
 	name := nextDisplayName(id, prefix, fake)
