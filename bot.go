@@ -14,7 +14,7 @@ import (
 	"github.com/go-rod/stealth"
 )
 
-func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake bool) string {
+func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake bool, onJoined func()) string {
 	select {
 	case <-ctx.Done():
 		return "stopped"
@@ -51,7 +51,6 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	hwConc := []int{4, 6, 8, 12, 16}[rng.Intn(5)]
 	devMem := []int{4, 8, 16}[rng.Intn(3)]
-	// seed для canvas/audio noise — один на бота
 	noiseSeed := rng.Intn(100000)
 
 	l := launcher.New().
@@ -107,7 +106,6 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	grantMedia(page, "https://app.zoom.us")
 	grantMedia(page, "https://zoom.us")
 
-	// CDP overrides до навигации
 	_ = proto.EmulationSetTimezoneOverride{TimezoneID: tz}.Call(page)
 	_ = proto.EmulationSetUserAgentOverride{
 		UserAgent:      ua,
@@ -123,12 +121,9 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		ScreenHeight:      &h,
 	}.Call(page)
 
-	// Anti-detect JS — всё согласовано с UA/platform и seeded
 	page.MustEval(`(locale, navPlatform, hwConc, devMem, noiseSeed) => {
-		// webdriver
 		Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
 
-		// chrome object
 		window.chrome = {
 			runtime: {
 				OnInstalledReason: { CHROME_UPDATE: 'chrome_update', INSTALL: 'install', SHARED_MODULE_UPDATE: 'shared_module_update', UPDATE: 'update' },
@@ -143,12 +138,10 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			loadTimes: function() {}
 		};
 
-		// languages
 		const langs = [locale, locale.split('-')[0], 'en-US', 'en'].filter((v, i, a) => a.indexOf(v) === i);
 		Object.defineProperty(navigator, 'languages', { get: () => langs });
 		Object.defineProperty(navigator, 'language', { get: () => locale });
 
-		// plugins
 		Object.defineProperty(navigator, 'plugins', {
 			get: () => {
 				const arr = [
@@ -164,13 +157,11 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			}
 		});
 
-		// platform / hardware — согласованы с UA
 		Object.defineProperty(navigator, 'platform', { get: () => navPlatform });
 		Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => hwConc });
 		Object.defineProperty(navigator, 'deviceMemory', { get: () => devMem });
 		Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 });
 
-		// permissions
 		const origQuery = window.navigator.permissions.query;
 		window.navigator.permissions.query = (parameters) => (
 			parameters.name === 'notifications' ?
@@ -178,7 +169,6 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 				origQuery(parameters)
 		);
 
-		// WebGL — стабильный Intel
 		const getParameterProxyHandler = {
 			apply: function(target, ctx, args) {
 				const param = args[0];
@@ -204,7 +194,6 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			if (gl2) addProxy(gl2, 'getParameter');
 		} catch (e) {}
 
-		// Canvas noise — детерминированный по noiseSeed (один fingerprint на бота)
 		const toDataURL = HTMLCanvasElement.prototype.toDataURL;
 		HTMLCanvasElement.prototype.toDataURL = function() {
 			const ctx = this.getContext('2d');
@@ -230,7 +219,6 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			return toDataURL.apply(this, arguments);
 		};
 
-		// AudioContext mild noise (тоже seeded)
 		try {
 			const origGetChannelData = AudioBuffer.prototype.getChannelData;
 			AudioBuffer.prototype.getChannelData = function() {
@@ -243,7 +231,6 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			};
 		} catch (e) {}
 
-		// mediaDevices
 		try {
 			if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
 				const origEnum = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
@@ -259,7 +246,6 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			}
 		} catch (e) {}
 
-		// connection — почти стабильный
 		try {
 			Object.defineProperty(navigator, 'connection', {
 				get: () => ({
@@ -279,7 +265,6 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	grantMedia(page, u)
 	grantMedia(page, "https://app.zoom.us")
 
-	// Более человечные паузы после загрузки
 	humanDelay(700, 1400)
 	microMove(page)
 	humanDelay(200, 450)
@@ -308,7 +293,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	if isAccountLoginWall(page) {
 		saveDebug(page, id, "login-wall")
-		return "error"
+		return "bot_blocked"
 	}
 
 	if el, err := firstNameInput(page); err == nil && el != nil {
@@ -323,7 +308,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	if isAccountLoginWall(page) {
 		saveDebug(page, id, "login-wall")
-		return "error"
+		return "bot_blocked"
 	}
 
 	if stillOnJoinForm(page) {
@@ -336,7 +321,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			}
 			if isAccountLoginWall(page) {
 				saveDebug(page, id, "login-wall")
-				return "error"
+				return "bot_blocked"
 			}
 			if clickJoinHuman(page) {
 				joined = true
@@ -348,7 +333,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		if !joined {
 			if isAccountLoginWall(page) {
 				saveDebug(page, id, "login-wall")
-				return "error"
+				return "bot_blocked"
 			}
 			if !isJoiningOrInMeeting(page) {
 				saveDebug(page, id, "no-join")
@@ -359,7 +344,18 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	if isAccountLoginWall(page) {
 		saveDebug(page, id, "login-wall")
-		return "error"
+		return "bot_blocked"
+	}
+
+	// Быстрая проверка на automated bots сразу после join
+	{
+		text := pageText(page)
+		low := strings.ToLower(text)
+		if strings.Contains(low, "automated bots") || strings.Contains(low, "ботам не разрешено") ||
+			strings.Contains(low, "ботам запрещено") || botBlockRe.MatchString(text) {
+			saveDebug(page, id, "bot-blocked")
+			return "bot_blocked"
+		}
 	}
 
 	joinAt := time.Now()
@@ -405,6 +401,11 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		time.Sleep(120 * time.Millisecond)
 	}
 
+	// Сигнал: бот успешно прошёл join и находится в конференции
+	if onJoined != nil {
+		onJoined()
+	}
+
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	lastMediaCheck := time.Now()
@@ -421,7 +422,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 				strings.Contains(low, "подожд") || strings.Contains(low, "joining") || strings.Contains(low, "подключ")
 
 			if strings.Contains(low, "automated bots") || strings.Contains(low, "ботам не разрешено") ||
-				strings.Contains(low, "ботам запрещено") {
+				strings.Contains(low, "ботам запрещено") || isAccountLoginWall(page) {
 				saveDebug(page, id, "bot-blocked")
 				return "bot_blocked"
 			}
