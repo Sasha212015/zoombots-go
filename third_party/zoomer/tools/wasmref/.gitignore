@@ -1,6 +1,0 @@
-# Zoom's SDK is proprietary: fetched locally by fetch-sdk.sh, never committed.
-sdk/
-node_modules/
-out/
-*.jsonl
-*.wav

@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("A\xc40000z$X0\xc47֫\xff\xff\xff7000110X9781$&9\xff\xff\xff \xff00")
