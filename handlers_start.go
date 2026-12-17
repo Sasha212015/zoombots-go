@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"net/http"
 	"strconv"
 	"strings"
@@ -153,7 +154,10 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 				cam, wav, prefix, fake := rg.cam, rg.wav, rg.prefix, rg.g.FakeNames
 				go func() {
 					defer wg.Done()
-					delay := time.Duration(workerID-1) * 400 * time.Millisecond
+					// Более медленный и рандомный stagger: ~1.2–2.8 сек на бота
+					baseDelay := time.Duration(workerID-1) * 1400 * time.Millisecond
+					jitter := time.Duration(rand.Intn(1400)) * time.Millisecond
+					delay := baseDelay + jitter
 					if delay > 0 {
 						timer := time.NewTimer(delay)
 						select {

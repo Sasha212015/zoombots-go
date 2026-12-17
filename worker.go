@@ -28,6 +28,7 @@ func banID(id int) {
 }
 
 func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fake bool) {
+	blockCount := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -41,17 +42,34 @@ func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fak
 			return
 		case "kicked", "bot_blocked":
 			banID(id)
+			blockCount++
+			// Экспоненциальный backoff: 3s → 6s → 12s → … до ~45–70s
+			base := 3000 << min(blockCount-1, 4) // 3,6,12,24,48 сек
+			jitter := rand.Intn(base/2 + 1500)
+			delay := time.Duration(base+jitter) * time.Millisecond
+			if delay > 70*time.Second {
+				delay = 70 * time.Second
+			}
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(time.Duration(800+rand.Intn(1200)) * time.Millisecond):
+			case <-time.After(delay):
 			}
 		default:
+			// Обычная ошибка (timeout и т.п.) — короткий ретрай
+			blockCount = 0
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(time.Duration(2000+rand.Intn(1500)) * time.Millisecond):
+			case <-time.After(time.Duration(2500+rand.Intn(2000)) * time.Millisecond):
 			}
 		}
 	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
