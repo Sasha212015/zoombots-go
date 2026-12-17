@@ -79,8 +79,11 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	grantMedia(page, "https://app.zoom.us")
 	grantMedia(page, "https://zoom.us")
 
-	// Минимальный stealth: только webdriver + languages. Без canvas/WebGL/audio noise.
-	page.MustEval(`(locale) => {
+	// Расширенный stealth для обхода детекции Zoom (даже в manual-режиме).
+	// Согласованные значения под Linux + Chrome UA.
+	hc := []int{4, 6, 8, 12, 16}[rand.Intn(5)]
+	dm := []int{4, 8, 16}[rand.Intn(3)]
+	page.MustEval(`(locale, hc, dm) => {
 		try {
 			Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
 		} catch (e) {}
@@ -89,7 +92,22 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			Object.defineProperty(navigator, 'languages', { get: () => langs });
 			Object.defineProperty(navigator, 'language', { get: () => locale });
 		} catch (e) {}
-	}`, locale)
+		try {
+			Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => hc });
+			Object.defineProperty(navigator, 'deviceMemory', { get: () => dm });
+			Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });
+			Object.defineProperty(navigator, 'vendor', { get: () => 'Google Inc.' });
+			Object.defineProperty(navigator, 'appVersion', { get: () => navigator.userAgent.split(') ')[1] || '' });
+		} catch (e) {}
+		try {
+			const originalGetParameter = WebGLRenderingContext.prototype.getParameter;
+			WebGLRenderingContext.prototype.getParameter = function(parameter) {
+				if (parameter === 37445) return 'Intel Open Source Technology Center'; // VENDOR
+				if (parameter === 37446) return 'Mesa DRI Intel(R) UHD Graphics (CML GT2)'; // RENDERER
+				return originalGetParameter.apply(this, arguments);
+			};
+		} catch (e) {}
+	}`, locale, hc, dm)
 
 	_ = proto.EmulationSetTimezoneOverride{TimezoneID: tz}.Call(page)
 	_ = proto.EmulationSetUserAgentOverride{
