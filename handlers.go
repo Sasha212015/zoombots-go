@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/sha256"
@@ -12,15 +13,41 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+var desktopCaptureMu sync.Mutex
 
 func handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprint(w, pageHTML)
+}
+
+// handleDesktopFrame returns one view-only frame and releases FFmpeg immediately.
+func handleDesktopFrame(w http.ResponseWriter, r *http.Request) {
+	if !desktopCaptureMu.TryLock() {
+		http.Error(w, "Кадр уже обновляется", http.StatusServiceUnavailable)
+		return
+	}
+	defer desktopCaptureMu.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error",
+		"-f", "x11grab", "-video_size", "1920x1080", "-i", ":99.0",
+		"-vf", "scale=640:-1", "-frames:v", "1", "-threads", "1", "-q:v", "10", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1")
+	frame, err := cmd.Output()
+	if err != nil {
+		http.Error(w, "Не удалось получить кадр рабочего стола", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	_, _ = w.Write(frame)
 }
 
 func loadNamesFile(path string) {
@@ -325,10 +352,9 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	status, since := getStatus()
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	_ = json.NewEncoder(w).Encode(map[string]string{
 		"status":       status,
 		"status_since": since.Format(time.RFC3339),
-		"logs":         getStatusLog(),
 	})
 }
 
