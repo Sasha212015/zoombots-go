@@ -1,6 +1,5 @@
 cache/
 debug/
-secret.key
 *.y4m
 *.wav
 .rod/
