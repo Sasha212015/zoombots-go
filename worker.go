@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"math/rand"
 	"time"
 )
@@ -28,6 +29,11 @@ func banID(id int) {
 }
 
 func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fake bool, manual bool) {
+	// cam/wav/manual ignored on zoomer-protocol branch
+	_ = cam
+	_ = wav
+	_ = manual
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -35,25 +41,19 @@ func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fak
 		default:
 		}
 		id := acquireID()
-		result := runBot(ctx, id, url, cam, wav, prefix, fake, manual)
+		fmt.Println("[worker]", workerID, "slot", id)
+		result := runBotZoomer(ctx, id, url, prefix, fake)
 		switch result {
 		case "ended", "stopped":
 			return
 		case "kicked", "bot_blocked":
 			banID(id)
-			if manual {
-				// В ручном тесте не ретраим автоматически — один заход
-				return
-			}
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(time.Duration(800+rand.Intn(1200)) * time.Millisecond):
+			case <-time.After(time.Duration(1500+rand.Intn(2000)) * time.Millisecond):
 			}
 		default:
-			if manual {
-				return
-			}
 			select {
 			case <-ctx.Done():
 				return
