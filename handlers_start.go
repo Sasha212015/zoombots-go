@@ -35,16 +35,26 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	manual := r.FormValue("manual") == "1" || r.FormValue("manual") == "true" || r.FormValue("manual") == "on"
+
 	var gs []BotGroup
-	if r.FormValue("single") == "1" {
+	if r.FormValue("single") == "1" || manual {
 		mode := strings.TrimSpace(r.FormValue("mode"))
 		count, err := strconv.Atoi(strings.TrimSpace(r.FormValue("count")))
 		if err != nil || count < 1 {
 			http.Error(w, "invalid count", 400)
 			return
 		}
+		if manual {
+			count = 1
+		}
 		if mode == "" {
 			mode = "default"
+		}
+		// On zoomer path mode is mainly name prefix; validate only if folder exists
+		if mode != "default" && !modeValid(mode) {
+			http.Error(w, "invalid mode", 400)
+			return
 		}
 		fake := r.FormValue("fake_names") == "1" || r.FormValue("fake_names") == "true" || r.FormValue("fake_names") == "on"
 		gs = []BotGroup{{ID: 0, Mode: mode, Count: count, FakeNames: fake}}
@@ -55,6 +65,12 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		if len(gs) == 0 {
 			http.Error(w, "no groups — add at least one", 400)
 			return
+		}
+		for _, g := range gs {
+			if g.Mode != "default" && !modeValid(g.Mode) {
+				http.Error(w, "invalid mode in group: "+g.Mode, 400)
+				return
+			}
 		}
 	}
 
@@ -83,6 +99,9 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Media/y4m is browser-path only; zoomer joins without cam/wav.
+	_ = r.FormValue("force")
+
 	ctx, cancel := context.WithCancel(context.Background())
 	cancelFn = cancel
 	running.Store(true)
@@ -91,8 +110,13 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 	for _, g := range gs {
 		total += g.Count
 	}
-	setStatus(fmt.Sprintf("Zoomer protocol: %d bots...", total))
-	fmt.Println("[start] zoomer protocol, bots=", total)
+	if manual {
+		setStatus("Manual / single: zoomer protocol (1 session)")
+		fmt.Println("[start] MANUAL/single zoomer protocol")
+	} else {
+		setStatus(fmt.Sprintf("Zoomer protocol: %d bots in %d groups...", total, len(gs)))
+		fmt.Println("[start] zoomer protocol, bots=", total, "groups=", len(gs))
+	}
 
 	go func() {
 		var wg sync.WaitGroup
@@ -119,8 +143,15 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 							return
 						case <-timer.C:
 						}
+					} else {
+						select {
+						case <-ctx.Done():
+							return
+						default:
+						}
 					}
-					worker(ctx, workerID, zoomURL, "", "", pfx, fake, false)
+					// cam/wav unused on zoomer; worker still does rejoin loop
+					worker(ctx, workerID, zoomURL, "", "", pfx, fake, manual)
 				}()
 			}
 		}
