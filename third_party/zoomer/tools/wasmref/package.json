@@ -1,0 +1,13 @@
+{
+  "name": "zoomer-wasmref",
+  "private": true,
+  "type": "module",
+  "description": "Replays a zoomer session capture through Zoom's own WASM audio engine as a reference for our decoder",
+  "scripts": {
+    "fetch-sdk": "./fetch-sdk.sh",
+    "replay": "node replay.mjs"
+  },
+  "dependencies": {
+    "opus-decoder": "0.7.12"
+  }
+}

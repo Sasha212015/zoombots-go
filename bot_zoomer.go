@@ -66,7 +66,7 @@ func runBotZoomer(ctx context.Context, id int, meetingURL, prefix string, fake b
 			switch message.(type) {
 			case *zoom.JoinConferenceResponse:
 				// joined — soft presence
-				_ = s.JoinAudioVoipChannel()
+				_ = s.JoinAudioVoipChannel(true)
 				_ = s.SetAudioMuted(true)
 				_ = s.SetVideoMuted(true)
 			case *zoom.ConferenceHoldChangeIndication:

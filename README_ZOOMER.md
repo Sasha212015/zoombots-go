@@ -13,12 +13,14 @@
    - Create → **Meeting SDK** → не публиковать
    - App Credentials → **Client ID** = `ZOOM_API_KEY`, **Client Secret** = `ZOOM_API_SECRET`
 
-2. Переменные окружения (или файл `.env` рядом с бинарём):
+2. Переменные окружения для локального запуска:
 
 ```
 ZOOM_API_KEY=...
 ZOOM_API_SECRET=...
 ```
+
+Для Docker Compose добавь эти переменные в `.env` рядом с compose-файлом: Compose передаст их контейнеру.
 
 3. Ссылка на встречу с `pwd=` (или meeting number + password).
 
