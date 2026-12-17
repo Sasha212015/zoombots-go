@@ -28,7 +28,7 @@ func banID(id int) {
 	bannedMu.Unlock()
 }
 
-func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fake bool, manual bool) {
+func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fake bool) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -43,18 +43,12 @@ func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fak
 			return
 		case "kicked", "bot_blocked":
 			banID(id)
-			if manual {
-				return
-			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-time.After(time.Duration(1500+rand.Intn(2000)) * time.Millisecond):
 			}
 		default:
-			if manual {
-				return
-			}
 			select {
 			case <-ctx.Done():
 				return

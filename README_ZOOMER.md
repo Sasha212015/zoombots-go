@@ -1,6 +1,6 @@
 # zoomer-protocol branch
 
-Вместо браузера (go-rod) боты заходят по **протоколу Zoom Meeting SDK WebSocket** — как официальный Web SDK.
+Боты подключаются по **протоколу Zoom Meeting SDK WebSocket** — так же, как официальный Web SDK.
 
 Это обходит captcha и «Automated bots are not allowed», потому что join идёт не через обычный web client, а через SDK API.
 

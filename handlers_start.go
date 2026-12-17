@@ -35,18 +35,13 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	manual := r.FormValue("manual") == "1" || r.FormValue("manual") == "true" || r.FormValue("manual") == "on"
-
 	var gs []BotGroup
-	if r.FormValue("single") == "1" || manual {
+	if r.FormValue("single") == "1" {
 		mode := strings.TrimSpace(r.FormValue("mode"))
 		count, err := strconv.Atoi(strings.TrimSpace(r.FormValue("count")))
 		if err != nil || count < 1 {
 			http.Error(w, "invalid count", 400)
 			return
-		}
-		if manual {
-			count = 1
 		}
 		if mode == "" {
 			mode = "default"
@@ -99,9 +94,6 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Media/y4m is browser-path only; zoomer joins without cam/wav.
-	_ = r.FormValue("force")
-
 	ctx, cancel := context.WithCancel(context.Background())
 	cancelFn = cancel
 	running.Store(true)
@@ -110,13 +102,8 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 	for _, g := range gs {
 		total += g.Count
 	}
-	if manual {
-		setStatus("Manual / single: zoomer protocol (1 session)")
-		fmt.Println("[start] MANUAL/single zoomer protocol")
-	} else {
-		setStatus(fmt.Sprintf("Zoomer protocol: %d bots in %d groups...", total, len(gs)))
-		fmt.Println("[start] zoomer protocol, bots=", total, "groups=", len(gs))
-	}
+	setStatus(fmt.Sprintf("Zoomer protocol: %d bots in %d groups...", total, len(gs)))
+	fmt.Println("[start] zoomer protocol, bots=", total, "groups=", len(gs))
 
 	go func() {
 		var wg sync.WaitGroup
@@ -164,7 +151,7 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 						fmt.Println("[media]", mode, "prepare:", err)
 						return
 					}
-					worker(ctx, workerID, zoomURL, cam, wav, pfx, fake, manual)
+					worker(ctx, workerID, zoomURL, cam, wav, pfx, fake)
 				}()
 			}
 		}

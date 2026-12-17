@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -14,35 +13,6 @@ import (
 
 //go:embed web/index.html
 var pageHTML string
-
-var (
-	kickedRe   = regexp.MustCompile(`(?is)(you have been removed|removed by the host|previously removed|не можете вернуться в конференцию|вас удалил|удалил организатор)`)
-	botBlockRe = regexp.MustCompile(`(?is)(automated bots? aren'?t allowed|automated bots? are not allowed|ботам не разрешено(?:\s+подключаться)?|bots? aren'?t allowed to join|bots? are not allowed to join|this meeting does not allow bots|ботам запрещено)`)
-	captchaRe  = regexp.MustCompile(`(?is)(verify you are (a )?human|please verify you are human|complete the captcha|пройдите капчу|подтвердите.?что вы не робот)`)
-	endedRe    = regexp.MustCompile(`(?is)(meeting has (been )?ended|this meeting has ended|собрание.{0,20}заверш)`)
-)
-
-var userAgents = []string{
-	// Chrome 158/159 — актуальные на декабрь 2026
-	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-}
-
-var locales = []string{
-	"ru-RU", "uk-UA", "ru-RU", "en-US", "en-GB",
-	"uk-UA", "pl-PL", "de-DE", "ru-RU", "en-US",
-}
-var timezones = []string{
-	"Europe/Kyiv", "Europe/Moscow", "Europe/Minsk",
-	"Europe/Warsaw", "Europe/Berlin", "Europe/Bucharest",
-	"Europe/Kyiv", "Europe/Moscow",
-}
 
 type BotGroup struct {
 	ID        int    `json:"id"`
@@ -61,6 +31,7 @@ var (
 	statusMu    sync.Mutex
 	statusMsg   = "Ready"
 	statusSince = time.Now().UTC()
+	statusLog   = []string{"Ready"}
 
 	modesDir    = "modes"
 	modesMu     sync.RWMutex
@@ -82,6 +53,10 @@ func setStatus(s string) {
 	statusMu.Lock()
 	statusMsg = s
 	statusSince = time.Now().UTC()
+	statusLog = append(statusLog, statusSince.Format("15:04:05")+"  "+s)
+	if len(statusLog) > 8 {
+		statusLog = append([]string(nil), statusLog[len(statusLog)-8:]...)
+	}
 	statusMu.Unlock()
 }
 
@@ -89,6 +64,12 @@ func getStatus() (string, time.Time) {
 	statusMu.Lock()
 	defer statusMu.Unlock()
 	return statusMsg, statusSince
+}
+
+func getStatusLog() []string {
+	statusMu.Lock()
+	defer statusMu.Unlock()
+	return append([]string(nil), statusLog...)
 }
 
 func main() {
@@ -112,7 +93,6 @@ func main() {
 	}()
 
 	http.HandleFunc("/", handleIndex)
-	http.HandleFunc("/desktop.jpg", handleDesktopFrame)
 	http.HandleFunc("/start", handleStart)
 	http.HandleFunc("/stop", handleStop)
 	http.HandleFunc("/status", handleStatus)

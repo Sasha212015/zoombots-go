@@ -8,13 +8,9 @@ services:
     environment:
       ZOOM_API_KEY: ${ZOOM_API_KEY}
       ZOOM_API_SECRET: ${ZOOM_API_SECRET}
-    ports:
-      - "127.0.0.1:5900:5900"
     volumes:
       - ./debug:/app/debug
       - ./cache:/app/cache
-      - rod-cache:/root/.cache/rod
-    shm_size: "2gb"
     restart: unless-stopped
     networks:
       - bots
@@ -34,5 +30,3 @@ services:
 networks:
   bots:
 
-volumes:
-  rod-cache:
