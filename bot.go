@@ -14,6 +14,14 @@ import (
 	"github.com/go-rod/stealth"
 )
 
+// Только Linux UA — контейнер реально на Linux; Windows/Mac UA на Linux = красный флаг.
+var linuxUserAgents = []string{
+	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36",
+}
+
 func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake bool, manual bool) string {
 	select {
 	case <-ctx.Done():
@@ -30,7 +38,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	w := []int{1280, 1366, 1440, 1536, 1600, 1920}[rand.Intn(6)]
 	h := []int{720, 768, 800, 864, 900, 1080}[rand.Intn(6)]
-	ua := userAgents[rand.Intn(len(userAgents))]
+	ua := linuxUserAgents[rand.Intn(len(linuxUserAgents))]
 	locale := locales[rand.Intn(len(locales))]
 	tz := timezones[rand.Intn(len(timezones))]
 
@@ -42,25 +50,9 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		Set("use-file-for-fake-audio-capture", wav).
 		Set("autoplay-policy", "no-user-gesture-required").
 		Set("disable-blink-features", "AutomationControlled").
-		Set("disable-infobars", "").
 		Set("no-first-run", "").
 		Set("no-default-browser-check", "").
-		Set("disable-popup-blocking", "").
-		Set("disable-notifications", "").
 		Set("disable-dev-shm-usage", "true").
-		Set("disable-background-networking", "true").
-		Set("disable-background-timer-throttling", "true").
-		Set("disable-backgrounding-occluded-windows", "true").
-		Set("disable-breakpad", "true").
-		Set("disable-component-extensions-with-background-pages", "true").
-		Set("disable-features", "IsolateOrigins,site-per-process,TranslateUI,BlinkGenPropertyTrees").
-		Set("disable-hang-monitor", "true").
-		Set("disable-ipc-flooding-protection", "true").
-		Set("disable-renderer-backgrounding", "true").
-		Set("enable-features", "NetworkService,NetworkServiceInProcess").
-		Set("force-color-profile", "srgb").
-		Set("metrics-recording-only", "true").
-		Set("mute-audio", "false").
 		Set("window-size", fmt.Sprintf("%d,%d", w, h)).
 		Set("lang", locale).
 		Set("user-agent", ua).
@@ -87,151 +79,23 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	grantMedia(page, "https://app.zoom.us")
 	grantMedia(page, "https://zoom.us")
 
+	// Минимальный stealth: только webdriver + languages. Без canvas/WebGL/audio noise.
 	page.MustEval(`(locale) => {
-		Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-
-		window.chrome = {
-			runtime: {
-				OnInstalledReason: { CHROME_UPDATE: 'chrome_update', INSTALL: 'install', SHARED_MODULE_UPDATE: 'shared_module_update', UPDATE: 'update' },
-				OnRestartReason: { APP_UPDATE: 'app_update', OS_UPDATE: 'os_update', PERIODIC: 'periodic' },
-				PlatformArch: { ARM: 'arm', ARM64: 'arm64', MIPS: 'mips', MIPS64: 'mips64', X86_32: 'x86-32', X86_64: 'x86-64' },
-				PlatformNaclArch: { ARM: 'arm', MIPS: 'mips', MIPS64: 'mips64', X86_32: 'x86-32', X86_64: 'x86-64' },
-				PlatformOs: { ANDROID: 'android', CROS: 'cros', LINUX: 'linux', MAC: 'mac', OPENBSD: 'openbsd', WIN: 'win' },
-				RequestUpdateCheckStatus: { NO_UPDATE: 'no_update', THROTTLED: 'throttled', UPDATE_AVAILABLE: 'update_available' }
-			},
-			app: { isInstalled: false, InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' }, RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' } },
-			csi: function() {},
-			loadTimes: function() {}
-		};
-
-		const langs = [locale, locale.split('-')[0], 'en-US', 'en'].filter((v, i, a) => a.indexOf(v) === i);
-		Object.defineProperty(navigator, 'languages', { get: () => langs });
-		Object.defineProperty(navigator, 'language', { get: () => locale });
-
-		Object.defineProperty(navigator, 'plugins', {
-			get: () => {
-				const arr = [
-					{ name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
-					{ name: 'Chrome PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: '' },
-					{ name: 'Native Client', filename: 'internal-nacl-plugin', description: '' }
-				];
-				arr.item = (i) => arr[i] || null;
-				arr.namedItem = (n) => arr.find(p => p.name === n) || null;
-				arr.refresh = () => {};
-				Object.setPrototypeOf(arr, PluginArray.prototype);
-				return arr;
-			}
-		});
-
-		const isWin = navigator.userAgent.includes('Windows');
-		Object.defineProperty(navigator, 'platform', { get: () => isWin ? 'Win32' : 'Linux x86_64' });
-		Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => [4, 6, 8, 12, 16][Math.floor(Math.random()*5)] });
-		Object.defineProperty(navigator, 'deviceMemory', { get: () => [4, 8, 16][Math.floor(Math.random()*3)] });
-		Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 });
-
-		const origQuery = window.navigator.permissions.query;
-		window.navigator.permissions.query = (parameters) => (
-			parameters.name === 'notifications' ?
-				Promise.resolve({ state: Notification.permission }) :
-				origQuery(parameters)
-		);
-
-		const getParameterProxyHandler = {
-			apply: function(target, ctx, args) {
-				const param = args[0];
-				const result = Reflect.apply(target, ctx, args);
-				if (param === 37445) return 'Intel Inc.';
-				if (param === 37446) return 'Intel Iris OpenGL Engine';
-				return result;
-			}
-		};
 		try {
-			const addProxy = (obj, prop) => {
-				const proto = Object.getPrototypeOf(obj);
-				if (proto && proto[prop]) {
-					Object.defineProperty(proto, prop, {
-						value: new Proxy(proto[prop], getParameterProxyHandler)
-					});
-				}
-			};
-			const canvas = document.createElement('canvas');
-			const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-			if (gl) addProxy(gl, 'getParameter');
-			const gl2 = canvas.getContext('webgl2');
-			if (gl2) addProxy(gl2, 'getParameter');
+			Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
 		} catch (e) {}
-
-		const toDataURL = HTMLCanvasElement.prototype.toDataURL;
-		HTMLCanvasElement.prototype.toDataURL = function() {
-			const ctx = this.getContext('2d');
-			if (ctx) {
-				const shift = { r: Math.floor(Math.random()*10)-5, g: Math.floor(Math.random()*10)-5, b: Math.floor(Math.random()*10)-5, a: Math.floor(Math.random()*10)-5 };
-				const w = this.width, h = this.height;
-				if (w > 0 && h > 0 && w < 500 && h < 500) {
-					const imageData = ctx.getImageData(0, 0, Math.min(w,16), Math.min(h,16));
-					for (let i = 0; i < imageData.data.length; i += 4) {
-						imageData.data[i+0] = imageData.data[i+0] + shift.r;
-						imageData.data[i+1] = imageData.data[i+1] + shift.g;
-						imageData.data[i+2] = imageData.data[i+2] + shift.b;
-						imageData.data[i+3] = imageData.data[i+3] + shift.a;
-					}
-					ctx.putImageData(imageData, 0, 0);
-				}
-			}
-			return toDataURL.apply(this, arguments);
-		};
-
 		try {
-			const origGetChannelData = AudioBuffer.prototype.getChannelData;
-			AudioBuffer.prototype.getChannelData = function() {
-				const results = origGetChannelData.apply(this, arguments);
-				for (let i = 0; i < results.length; i += 100) {
-					results[i] = results[i] + Math.random() * 0.0001;
-				}
-				return results;
-			};
-		} catch (e) {}
-
-		try {
-			if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-				const origEnum = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
-				navigator.mediaDevices.enumerateDevices = async () => {
-					const devices = await origEnum();
-					if (devices && devices.length > 0) return devices;
-					return [
-						{ deviceId: 'default', kind: 'audioinput', label: 'Default - Microphone', groupId: 'group1' },
-						{ deviceId: 'default', kind: 'audiooutput', label: 'Default - Speaker', groupId: 'group1' },
-						{ deviceId: 'default', kind: 'videoinput', label: 'Integrated Camera', groupId: 'group2' }
-					];
-				};
-			}
-		} catch (e) {}
-
-		try {
-			Object.defineProperty(navigator, 'connection', {
-				get: () => ({
-					effectiveType: '4g',
-					rtt: 50 + Math.floor(Math.random()*50),
-					downlink: 8 + Math.random()*4,
-					saveData: false
-				})
-			});
+			const langs = [locale, locale.split('-')[0], 'en-US', 'en'].filter((v, i, a) => a.indexOf(v) === i);
+			Object.defineProperty(navigator, 'languages', { get: () => langs });
+			Object.defineProperty(navigator, 'language', { get: () => locale });
 		} catch (e) {}
 	}`, locale)
 
 	_ = proto.EmulationSetTimezoneOverride{TimezoneID: tz}.Call(page)
 	_ = proto.EmulationSetUserAgentOverride{
-		UserAgent: ua,
+		UserAgent:      ua,
 		AcceptLanguage: locale,
-		Platform: func() string {
-			if strings.Contains(ua, "Windows") {
-				return "Windows"
-			}
-			if strings.Contains(ua, "Macintosh") {
-				return "macOS"
-			}
-			return "Linux"
-		}(),
+		Platform:       "Linux",
 	}.Call(page)
 
 	u := wcURL(rawURL)
