@@ -308,7 +308,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	if isAccountLoginWall(page) {
 		saveDebug(page, id, "login-wall")
-		return "bot_blocked"
+		return "error"
 	}
 
 	if el, err := firstNameInput(page); err == nil && el != nil {
@@ -323,7 +323,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	if isAccountLoginWall(page) {
 		saveDebug(page, id, "login-wall")
-		return "bot_blocked"
+		return "error"
 	}
 
 	if stillOnJoinForm(page) {
@@ -336,7 +336,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			}
 			if isAccountLoginWall(page) {
 				saveDebug(page, id, "login-wall")
-				return "bot_blocked"
+				return "error"
 			}
 			if clickJoinHuman(page) {
 				joined = true
@@ -348,7 +348,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		if !joined {
 			if isAccountLoginWall(page) {
 				saveDebug(page, id, "login-wall")
-				return "bot_blocked"
+				return "error"
 			}
 			if !isJoiningOrInMeeting(page) {
 				saveDebug(page, id, "no-join")
@@ -359,7 +359,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	if isAccountLoginWall(page) {
 		saveDebug(page, id, "login-wall")
-		return "bot_blocked"
+		return "error"
 	}
 
 	joinAt := time.Now()
@@ -421,7 +421,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 				strings.Contains(low, "подожд") || strings.Contains(low, "joining") || strings.Contains(low, "подключ")
 
 			if strings.Contains(low, "automated bots") || strings.Contains(low, "ботам не разрешено") ||
-				strings.Contains(low, "ботам запрещено") || isAccountLoginWall(page) {
+				strings.Contains(low, "ботам запрещено") {
 				saveDebug(page, id, "bot-blocked")
 				return "bot_blocked"
 			}
