@@ -102,6 +102,12 @@
   .desktop-frame { overflow: hidden; border: 1px solid var(--md-outline); border-radius: 20px; background: var(--md-surface); line-height: 0; }
   .desktop-frame img { display: block; width: 100%; height: auto; min-height: 120px; object-fit: contain; }
   .desktop-hint { margin-top: 8px; color: var(--md-text-secondary); font-size: 12px; }
+  .test-box {
+    margin-top: 16px; padding: 14px 16px; border-radius: 14px;
+    background: var(--md-surface); border: 1px dashed var(--md-outline);
+  }
+  .test-box .check { min-height: auto; }
+  .test-box .hint { margin: 8px 0 0; }
   @media (max-width: 480px) {
     body { padding: 24px 14px 32px; }
     .row { gap: 8px; }
@@ -153,6 +159,13 @@
   </div>
   <label>Zoom / zoomp.pp.ua link</label>
   <input id="url" type="text" placeholder="https://zoom.us/j/... или https://zoomp.pp.ua/..."/>
+  <div class="test-box">
+    <label class="check">
+      <input id="manualTest" type="checkbox" onchange="onManualToggle()"/>
+      Тест: ручной вход (1 бот, без авто-имени/Join)
+    </label>
+    <p class="hint">Откроет spoofed браузер на форме Zoom. Имя и Join — вручную через VNC. Проверка: пускает ли Zoom без автоматизации.</p>
+  </div>
   <div class="row">
     <button type="button" onclick="startBots(false)">START</button>
     <button type="button" onclick="stopBots()">STOP</button>
@@ -162,7 +175,7 @@
   <section class="desktop-view" aria-label="Камера рабочего стола">
     <h3>Камера рабочего стола</h3>
     <div class="desktop-frame"><img id="desktopFrame" src="/desktop.jpg" alt="Трансляция рабочего стола ботов"/></div>
-    <div class="desktop-hint">Только просмотр · обновление каждые 5 секунд</div>
+    <div class="desktop-hint">Только просмотр · обновление каждые 5 секунд · для ручного теста смотри VNC :5900</div>
   </section>
 
   <div id="y4mModal" class="modal-bg">
@@ -186,6 +199,17 @@ function onToggle() {
   document.getElementById('panelMulti').classList.toggle('active', multi);
   document.getElementById('labelSingle').classList.toggle('active', !multi);
   document.getElementById('labelMulti').classList.toggle('active', multi);
+}
+function onManualToggle() {
+  const on = document.getElementById('manualTest').checked;
+  if (on) {
+    document.getElementById('multiToggle').checked = false;
+    onToggle();
+    document.getElementById('countSingle').value = '1';
+    document.getElementById('countSingle').disabled = true;
+  } else {
+    document.getElementById('countSingle').disabled = false;
+  }
 }
 function modeLabel(m) {
   if (m.y4m_ready) return m.name;
@@ -266,12 +290,14 @@ function openY4MModal(msg) {
 }
 async function startBots(force) {
   const url = document.getElementById('url').value;
+  const manual = document.getElementById('manualTest').checked;
   let body = 'url=' + encodeURIComponent(url);
   if (force) body += '&force=1';
-  if (!isMulti()) {
+  if (manual) body += '&manual=1';
+  if (!isMulti() || manual) {
     body += '&single=1'
       + '&mode=' + encodeURIComponent(document.getElementById('modeSingle').value)
-      + '&count=' + encodeURIComponent(document.getElementById('countSingle').value)
+      + '&count=' + encodeURIComponent(manual ? '1' : document.getElementById('countSingle').value)
       + '&fake_names=' + encodeURIComponent(document.getElementById('fakeSingle').checked ? '1' : '0');
   }
   const r = await fetch('/start', {

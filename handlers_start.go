@@ -30,13 +30,18 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	manual := r.FormValue("manual") == "1" || r.FormValue("manual") == "true" || r.FormValue("manual") == "on"
+
 	var gs []BotGroup
-	if r.FormValue("single") == "1" {
+	if r.FormValue("single") == "1" || manual {
 		mode := strings.TrimSpace(r.FormValue("mode"))
 		count, err := strconv.Atoi(strings.TrimSpace(r.FormValue("count")))
 		if err != nil || count < 1 {
 			http.Error(w, "invalid count", 400)
 			return
+		}
+		if manual {
+			count = 1
 		}
 		if mode == "" || !modeValid(mode) {
 			http.Error(w, "invalid mode", 400)
@@ -55,10 +60,12 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	needFake := false
-	for _, g := range gs {
-		if g.FakeNames {
-			needFake = true
-			break
+	if !manual {
+		for _, g := range gs {
+			if g.FakeNames {
+				needFake = true
+				break
+			}
 		}
 	}
 	if needFake {
@@ -139,8 +146,13 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 	for _, rg := range ready {
 		total += rg.g.Count
 	}
-	setStatus(fmt.Sprintf("Running %d bots in %d groups...", total, len(ready)))
-	fmt.Println("[start] launching", total, "bots")
+	if manual {
+		setStatus("Manual test: 1 browser open — enter name & join via VNC")
+		fmt.Println("[start] MANUAL TEST mode — 1 bot, no auto name/join")
+	} else {
+		setStatus(fmt.Sprintf("Running %d bots in %d groups...", total, len(ready)))
+		fmt.Println("[start] launching", total, "bots")
+	}
 
 	go func() {
 		var wg sync.WaitGroup
@@ -169,7 +181,7 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 						default:
 						}
 					}
-					worker(ctx, workerID, zoomURL, cam, wav, prefix, fake)
+					worker(ctx, workerID, zoomURL, cam, wav, prefix, fake, manual)
 				}()
 			}
 		}

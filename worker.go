@@ -27,7 +27,7 @@ func banID(id int) {
 	bannedMu.Unlock()
 }
 
-func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fake bool) {
+func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fake bool, manual bool) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -35,18 +35,25 @@ func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fak
 		default:
 		}
 		id := acquireID()
-		result := runBot(ctx, id, url, cam, wav, prefix, fake)
+		result := runBot(ctx, id, url, cam, wav, prefix, fake, manual)
 		switch result {
 		case "ended", "stopped":
 			return
 		case "kicked", "bot_blocked":
 			banID(id)
+			if manual {
+				// В ручном тесте не ретраим автоматически — один заход
+				return
+			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-time.After(time.Duration(800+rand.Intn(1200)) * time.Millisecond):
 			}
 		default:
+			if manual {
+				return
+			}
 			select {
 			case <-ctx.Done():
 				return
