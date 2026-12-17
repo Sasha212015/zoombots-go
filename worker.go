@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"math/rand"
 	"sync"
 	"time"
@@ -53,18 +54,19 @@ func workerSequential(ctx context.Context, url, cam, wav, prefix string, fake bo
 				default:
 				}
 			})
-			done <- res
+			select {
+			case done <- res:
+			default:
+			}
 		}(id)
 
 		select {
 		case <-ctx.Done():
 			return false
 		case <-joined:
-			// Успешно в конференции — можно запускать следующего
-			fmtPrintln("[seq] bot", id, "joined, next can start")
+			fmt.Println("[seq] bot", id, "joined, next can start")
 			return true
 		case result := <-done:
-			// Упал до входа
 			switch result {
 			case "ended", "stopped":
 				return false
@@ -77,7 +79,7 @@ func workerSequential(ctx context.Context, url, cam, wav, prefix string, fake bo
 				if delay > 90*time.Second {
 					delay = 90 * time.Second
 				}
-				fmtPrintln("[seq] bot", id, "blocked/kicked, backoff", delay)
+				fmt.Println("[seq] bot", id, "blocked/kicked, backoff", delay)
 				select {
 				case <-ctx.Done():
 					return false
@@ -85,6 +87,7 @@ func workerSequential(ctx context.Context, url, cam, wav, prefix string, fake bo
 				}
 			default:
 				blockCount = 0
+				fmt.Println("[seq] bot", id, "error, short retry")
 				select {
 				case <-ctx.Done():
 					return false
@@ -100,13 +103,4 @@ func min(a, b int) int {
 		return a
 	}
 	return b
-}
-
-// маленький хелпер чтобы не тащить fmt в каждый файл зря
-func fmtPrintln(a ...interface{}) {
-	println(sprintArgs(a...)...)
-}
-
-func sprintArgs(a ...interface{}) []interface{} {
-	return a
 }
