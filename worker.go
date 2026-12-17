@@ -29,10 +29,6 @@ func banID(id int) {
 }
 
 func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fake bool, manual bool) {
-	// cam/wav ignored on zoomer path (SDK join, no browser media yet)
-	_ = cam
-	_ = wav
-
 	for {
 		select {
 		case <-ctx.Done():
@@ -41,7 +37,7 @@ func worker(ctx context.Context, workerID int, url, cam, wav, prefix string, fak
 		}
 		id := acquireID()
 		fmt.Println("[worker]", workerID, "slot", id)
-		result := runBotZoomer(ctx, id, url, prefix, fake)
+		result := runBotZoomer(ctx, id, url, cam, wav, prefix, fake)
 		switch result {
 		case "ended", "stopped":
 			return

@@ -122,9 +122,18 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		var wg sync.WaitGroup
 		slot := 0
 		for _, g := range gs {
-			prefix := g.Mode
-			if modeValid(g.Mode) {
-				prefix = modeNamePrefix(g.Mode)
+			mode := g.Mode
+			if mode == "default" {
+				scanModes()
+				modesMu.RLock()
+				if len(modesList) > 0 {
+					mode = modesList[0]
+				}
+				modesMu.RUnlock()
+			}
+			prefix := mode
+			if modeValid(mode) {
+				prefix = modeNamePrefix(mode)
 			}
 			for i := 0; i < g.Count; i++ {
 				wg.Add(1)
@@ -150,8 +159,12 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 						default:
 						}
 					}
-					// cam/wav unused on zoomer; worker still does rejoin loop
-					worker(ctx, workerID, zoomURL, "", "", pfx, fake, manual)
+					cam, wav, err := prepareMedia(mode, true)
+					if err != nil {
+						fmt.Println("[media]", mode, "prepare:", err)
+						return
+					}
+					worker(ctx, workerID, zoomURL, cam, wav, pfx, fake, manual)
 				}()
 			}
 		}

@@ -3,6 +3,8 @@ services:
     build: .
     pull_policy: always
     container_name: zoombots
+    env_file:
+      - .env
     environment:
       ZOOM_API_KEY: ${ZOOM_API_KEY}
       ZOOM_API_SECRET: ${ZOOM_API_SECRET}

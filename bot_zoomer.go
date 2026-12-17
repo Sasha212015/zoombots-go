@@ -3,11 +3,16 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/RealKeyboardWarrior/zoomer/zoom"
+	"github.com/RealKeyboardWarrior/zoomer/zoom/media"
+	"github.com/RealKeyboardWarrior/zoomer/zoom/media/ffmpeg"
+	"github.com/RealKeyboardWarrior/zoomer/zoom/media/libopus"
 	"github.com/google/uuid"
 )
 
@@ -19,7 +24,7 @@ func zoomSDKCreds() (key, secret string, ok bool) {
 
 // runBotZoomer joins via Meeting SDK websocket protocol (no browser).
 // Stays until ctx cancelled or session ends.
-func runBotZoomer(ctx context.Context, id int, meetingURL, prefix string, fake bool) string {
+func runBotZoomer(ctx context.Context, id int, meetingURL, camPath, wavPath, prefix string, fake bool) string {
 	apiKey, apiSecret, ok := zoomSDKCreds()
 	if !ok {
 		fmt.Println("[bot]", id, "ZOOM_API_KEY / ZOOM_API_SECRET not set")
@@ -61,16 +66,58 @@ func runBotZoomer(ctx context.Context, id int, meetingURL, prefix string, fake b
 	fmt.Println("[bot]", id, "joining as", name, "mn=", info.MeetingNumber)
 
 	done := make(chan string, 1)
+	var video, audio *zoom.ZoomStreams
+	mediaStop := make(chan struct{})
+	defer func() {
+		close(mediaStop)
+		if video != nil {
+			video.Close()
+		}
+		if audio != nil {
+			audio.Close()
+		}
+	}()
+	var mediaStarted bool
 	go func() {
 		err := session.MakeWebsocketConnection(func(s *zoom.ZoomSession, message zoom.Message) error {
-			switch message.(type) {
+			switch m := message.(type) {
 			case *zoom.JoinConferenceResponse:
-				// joined — soft presence
-				_ = s.JoinAudioVoipChannel(true)
-				_ = s.SetAudioMuted(true)
-				_ = s.SetVideoMuted(true)
+				var err error
+				video, err = zoom.CreateZoomVideoStreams(s, media.PacketFunc(func(*media.Packet) error { return nil }))
+				if err != nil {
+					return err
+				}
+				audio, err = zoom.CreateZoomAudioStreams(s, media.PacketFunc(func(*media.Packet) error { return nil }))
+				if err != nil {
+					video.Close()
+					return err
+				}
 			case *zoom.ConferenceHoldChangeIndication:
 				// waiting room etc. — stay connected
+			case *zoom.SharingEncryptKeyIndication:
+				if video == nil || audio == nil {
+					return nil
+				}
+				if err := video.SetSharedMeetingKey(m.EncryptKey); err != nil {
+					return err
+				}
+				if err := audio.SetSharedMeetingKey(m.EncryptKey); err != nil {
+					return err
+				}
+				if !mediaStarted {
+					mediaStarted = true
+					if err := s.JoinAudioVoipChannel(true); err != nil {
+						return err
+					}
+					if err := s.SetAudioMuted(false); err != nil {
+						return err
+					}
+					if err := s.SetVideoMuted(false); err != nil {
+						return err
+					}
+					go sendZoomVideo(camPath, video, mediaStop)
+					go sendZoomAudio(wavPath, audio, mediaStop)
+				}
 			}
 			return nil
 		})
@@ -90,6 +137,89 @@ func runBotZoomer(ctx context.Context, id int, meetingURL, prefix string, fake b
 		return res
 	case <-time.After(12 * time.Hour):
 		return "ended"
+	}
+}
+
+func sendZoomAudio(path string, streams *zoom.ZoomStreams, stop <-chan struct{}) {
+	clip, err := media.ReadWAV(path)
+	if err != nil {
+		fmt.Println("[media] audio read:", err)
+		return
+	}
+	clip = clip.Resample(48000)
+	sender, err := streams.AudioSender()
+	if err != nil {
+		fmt.Println("[media] audio sender:", err)
+		return
+	}
+	enc, err := libopus.NewEncoder(sender)
+	if err != nil {
+		fmt.Println("[media] opus encoder:", err)
+		return
+	}
+	defer enc.Close()
+	const chunk = libopus.FrameSamples
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		for i := 0; i+chunk <= clip.Samples(); i += chunk {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+			}
+			f := &media.AudioFrame{PTS: time.Duration(i/chunk) * 20 * time.Millisecond, SampleRate: 48000, Channels: clip.Channels, PCM: clip.PCM[i*clip.Channels : (i+chunk)*clip.Channels]}
+			if err := enc.WriteAudio(f); err != nil {
+				fmt.Println("[media] audio send:", err)
+				return
+			}
+		}
+	}
+}
+
+func sendZoomVideo(path string, streams *zoom.ZoomStreams, stop <-chan struct{}) {
+	sender, err := streams.VideoSender()
+	if err != nil {
+		fmt.Println("[media] video sender:", err)
+		return
+	}
+	enc := ffmpeg.NewH264Encoder(sender, ffmpeg.H264Options{FPS: 10, Bitrate: 600000})
+	sender.OnKeyframeRequest = enc.RequestKeyframe
+	defer enc.Close()
+	var frameNo int64
+	for {
+		cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-re", "-i", path, "-an", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-")
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			fmt.Println("[media] video pipe:", err)
+			return
+		}
+		if err := cmd.Start(); err != nil {
+			fmt.Println("[media] ffmpeg:", err)
+			return
+		}
+		const w, h = 480, 360
+		ySize, cSize := w*h, w*h/4
+		buf := make([]byte, ySize+2*cSize)
+		for {
+			select {
+			case <-stop:
+				_ = cmd.Process.Kill()
+				_ = cmd.Wait()
+				return
+			default:
+			}
+			if _, err := io.ReadFull(out, buf); err != nil {
+				break
+			}
+			f := &media.VideoFrame{PTS: time.Duration(frameNo) * 100 * time.Millisecond, Width: w, Height: h, Y: buf[:ySize], U: buf[ySize : ySize+cSize], V: buf[ySize+cSize:]}
+			frameNo++
+			if err := enc.WriteVideo(f); err != nil {
+				fmt.Println("[media] video send:", err)
+				break
+			}
+		}
+		_ = cmd.Wait()
 	}
 }
 
