@@ -58,38 +58,29 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 			return false
 		default:
 		}
-		// A transient "connecting" label can appear while Zoom is still
-		// showing the pre-join form. Always handle a visible name field first.
 		el, err := firstNameInput(page)
 		if err == nil && el != nil {
+			// Фокус + небольшая пауза как у человека
 			_ = el.Click(proto.InputMouseButtonLeft, 1)
-			humanDelay(90, 180)
+			humanDelay(180, 350)
+
+			// Очистка: select all + backspace (не мгновенный clear)
 			_ = el.SelectAllText()
+			humanDelay(60, 140)
 			page.KeyActions().Press(input.Backspace).MustDo()
-			humanDelay(40, 90)
-			// Prefer native Input with per-character jitter for more human typing
-			runes := []rune(name)
-			for i := 0; i < len(runes); {
-				select {
-				case <-ctx.Done():
-					return false
-				default:
-				}
-				end := i + 1 + rand.Intn(3) // 1-3 chars at a time
-				if end > len(runes) {
-					end = len(runes)
-				}
-				if err := el.Input(string(runes[i:end])); err != nil {
-					break
-				}
-				i = end
-				humanDelay(25, 75)
+			humanDelay(80, 180)
+
+			// Посимвольный ввод с человеческими задержками
+			if !typeHuman(ctx, el, name) {
+				return false
 			}
-			humanDelay(150, 320)
+
+			humanDelay(220, 480)
 			if readInputValue(el) == name {
 				return true
 			}
-			// fallback: force via prototype setter
+
+			// fallback только если посимвольный ввод не сработал
 			_, _ = el.Eval(`(v) => {
 				const input = this;
 				input.focus();
@@ -100,19 +91,50 @@ func setNameReliable(ctx context.Context, page *rod.Page, name string) bool {
 				input.dispatchEvent(new Event('input', { bubbles: true }));
 				input.dispatchEvent(new Event('change', { bubbles: true }));
 			}`, name)
-			humanDelay(120, 250)
+			humanDelay(150, 300)
 			if readInputValue(el) == name {
 				return true
 			}
 		} else if isJoiningOrInMeeting(page) {
 			return true
 		}
-		humanDelay(280, 520)
+		humanDelay(300, 600)
 	}
 	if _, err := firstNameInput(page); err != nil && isJoiningOrInMeeting(page) {
 		return true
 	}
 	return false
+}
+
+// typeHuman печатает имя по одному символу с реалистичными паузами.
+func typeHuman(ctx context.Context, el *rod.Element, name string) bool {
+	runes := []rune(name)
+	for i, r := range runes {
+		select {
+		case <-ctx.Done():
+			return false
+		default:
+		}
+		if err := el.Input(string(r)); err != nil {
+			return false
+		}
+		// Базовая скорость печати ~80–160 ms на символ
+		base := 70 + rand.Intn(90)
+		// Иногда чуть дольше (пауза «подумал»)
+		if rand.Intn(8) == 0 {
+			base += 120 + rand.Intn(180)
+		}
+		// После пробела / дефиса чуть дольше
+		if r == ' ' || r == '-' || r == '_' {
+			base += 40 + rand.Intn(80)
+		}
+		// В середине имени редкая более длинная пауза
+		if i > 2 && i < len(runes)-2 && rand.Intn(12) == 0 {
+			base += 200 + rand.Intn(250)
+		}
+		humanDelay(base, base+40)
+	}
+	return true
 }
 
 func readInputValue(el *rod.Element) string {
@@ -247,7 +269,7 @@ func microMove(page *rod.Page) {
 			cy = 1000
 		}
 		_ = page.Mouse.MoveTo(proto.NewPoint(float64(cx), float64(cy)))
-		humanDelay(30, 120)
+		humanDelay(40, 140)
 	}
 }
 
