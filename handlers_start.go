@@ -140,46 +140,61 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 	for _, rg := range ready {
 		total += rg.g.Count
 	}
-	setStatus(fmt.Sprintf("Running %d bots in %d groups...", total, len(ready)))
-	fmt.Println("[start] launching", total, "bots")
+	setStatus(fmt.Sprintf("Running %d bots (sequential join)...", total))
+	fmt.Println("[start] sequential launch of", total, "bots")
 
 	go func() {
-		var wg sync.WaitGroup
+		var alive sync.WaitGroup
+		defer func() {
+			alive.Wait()
+			running.Store(false)
+			setStatus("Stopped")
+		}()
+
 		slot := 0
 		for _, rg := range ready {
 			for i := 0; i < rg.g.Count; i++ {
-				wg.Add(1)
+				select {
+				case <-ctx.Done():
+					return
+				default:
+				}
 				slot++
-				workerID := slot
 				cam, wav, prefix, fake := rg.cam, rg.wav, rg.prefix, rg.g.FakeNames
-				go func() {
-					defer wg.Done()
-					// Более медленный и рандомный stagger: ~1.2–2.8 сек на бота
-					baseDelay := time.Duration(workerID-1) * 1400 * time.Millisecond
-					jitter := time.Duration(rand.Intn(1400)) * time.Millisecond
-					delay := baseDelay + jitter
-					if delay > 0 {
-						timer := time.NewTimer(delay)
-						select {
-						case <-ctx.Done():
-							timer.Stop()
-							return
-						case <-timer.C:
-						}
-					} else {
-						select {
-						case <-ctx.Done():
-							return
-						default:
-						}
+
+				fmt.Println("[seq] starting bot slot", slot, "/", total)
+				setStatus(fmt.Sprintf("Joining bot %d/%d...", slot, total))
+
+				ok := workerSequential(ctx, zoomURL, cam, wav, prefix, fake, &alive)
+				if !ok {
+					select {
+					case <-ctx.Done():
+						return
+					default:
+						fmt.Println("[seq] slot", slot, "failed permanently, skip")
+						continue
 					}
-					worker(ctx, workerID, zoomURL, cam, wav, prefix, fake)
-				}()
+				}
+
+				// Пауза перед следующим ботом — только если ещё есть кого запускать
+				if slot < total {
+					// 6–14 сек между успешными входами
+					pause := time.Duration(6000+rand.Intn(8000)) * time.Millisecond
+					fmt.Println("[seq] pause", pause, "before next bot")
+					setStatus(fmt.Sprintf("Joined %d/%d, waiting before next...", slot, total))
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(pause):
+					}
+				}
 			}
 		}
-		wg.Wait()
-		running.Store(false)
-		setStatus("Stopped")
+
+		setStatus(fmt.Sprintf("Running %d bots (all joined or finished)...", total))
+		fmt.Println("[seq] all slots processed, waiting for bots to finish")
+		// Ждём пока все живые боты не завершатся (ended/stopped/ctx cancel)
+		alive.Wait()
 	}()
 
 	fmt.Fprint(w, "ok")
