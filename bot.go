@@ -119,8 +119,8 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		Height:            h,
 		DeviceScaleFactor: 1,
 		Mobile:            false,
-		ScreenWidth:       w,
-		ScreenHeight:      h,
+		ScreenWidth:       &w,
+		ScreenHeight:      &h,
 	}.Call(page)
 
 	// Anti-detect JS — всё согласовано с UA/platform и seeded
