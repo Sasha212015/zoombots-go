@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -24,6 +23,12 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
+
+	if _, _, ok := zoomSDKCreds(); !ok {
+		http.Error(w, "set ZOOM_API_KEY and ZOOM_API_SECRET (Meeting SDK app credentials)", 400)
+		return
+	}
+
 	rawURL := strings.TrimSpace(r.FormValue("url"))
 	if rawURL == "" {
 		http.Error(w, "invalid url", 400)
@@ -43,7 +48,11 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		if manual {
 			count = 1
 		}
-		if mode == "" || !modeValid(mode) {
+		if mode == "" {
+			mode = "default"
+		}
+		// On zoomer path mode is mainly name prefix; validate only if folder exists
+		if mode != "default" && !modeValid(mode) {
 			http.Error(w, "invalid mode", 400)
 			return
 		}
@@ -57,15 +66,19 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "no groups — add at least one", 400)
 			return
 		}
+		for _, g := range gs {
+			if g.Mode != "default" && !modeValid(g.Mode) {
+				http.Error(w, "invalid mode in group: "+g.Mode, 400)
+				return
+			}
+		}
 	}
 
 	needFake := false
-	if !manual {
-		for _, g := range gs {
-			if g.FakeNames {
-				needFake = true
-				break
-			}
+	for _, g := range gs {
+		if g.FakeNames {
+			needFake = true
+			break
 		}
 	}
 	if needFake {
@@ -85,87 +98,43 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "url: "+err.Error(), 400)
 		return
 	}
-	if !strings.Contains(strings.ToLower(zoomURL), "zoom") {
-		http.Error(w, "invalid url", 400)
-		return
-	}
 
-	force := r.FormValue("force") == "1" || r.FormValue("force") == "true"
-	modeNames := make([]string, 0, len(gs))
-	for _, g := range gs {
-		modeNames = append(modeNames, g.Mode)
-	}
-	if ok, bad := modesY4MReady(modeNames); !ok && !force {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(409)
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"error":   "y4m_not_ready",
-			"modes":   bad,
-			"message": "y4m ещё не готов для: " + strings.Join(bad, ", "),
-		})
-		return
-	}
-
-	setStatus("Preparing media...")
-
-	type readyGroup struct {
-		g      BotGroup
-		cam    string
-		wav    string
-		prefix string
-	}
-	var ready []readyGroup
-	for _, g := range gs {
-		if !modeValid(g.Mode) {
-			http.Error(w, "invalid mode in group: "+g.Mode, 400)
-			setStatus("Ready")
-			return
-		}
-		setStatus("Preparing media: " + g.Mode)
-		fmt.Println("[start] prepare", g.Mode)
-		cam, wav, err := prepareMedia(g.Mode, force)
-		if err != nil {
-			http.Error(w, "media ["+g.Mode+"]: "+err.Error(), 500)
-			setStatus("Ready")
-			return
-		}
-		ready = append(ready, readyGroup{
-			g:      g,
-			cam:    cam,
-			wav:    wav,
-			prefix: modeNamePrefix(g.Mode),
-		})
-	}
-	time.Sleep(200 * time.Millisecond)
+	// Media/y4m is browser-path only; zoomer joins without cam/wav.
+	_ = r.FormValue("force")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancelFn = cancel
 	running.Store(true)
 
 	total := 0
-	for _, rg := range ready {
-		total += rg.g.Count
+	for _, g := range gs {
+		total += g.Count
 	}
 	if manual {
-		setStatus("Manual test: 1 browser open — enter name & join via VNC")
-		fmt.Println("[start] MANUAL TEST mode — 1 bot, no auto name/join")
+		setStatus("Manual / single: zoomer protocol (1 session)")
+		fmt.Println("[start] MANUAL/single zoomer protocol")
 	} else {
-		setStatus(fmt.Sprintf("Running %d bots in %d groups...", total, len(ready)))
-		fmt.Println("[start] launching", total, "bots")
+		setStatus(fmt.Sprintf("Zoomer protocol: %d bots in %d groups...", total, len(gs)))
+		fmt.Println("[start] zoomer protocol, bots=", total, "groups=", len(gs))
 	}
 
 	go func() {
 		var wg sync.WaitGroup
 		slot := 0
-		for _, rg := range ready {
-			for i := 0; i < rg.g.Count; i++ {
+		for _, g := range gs {
+			prefix := g.Mode
+			if modeValid(g.Mode) {
+				prefix = modeNamePrefix(g.Mode)
+			}
+			for i := 0; i < g.Count; i++ {
 				wg.Add(1)
 				slot++
 				workerID := slot
-				cam, wav, prefix, fake := rg.cam, rg.wav, rg.prefix, rg.g.FakeNames
+				fake := g.FakeNames
+				pfx := prefix
 				go func() {
 					defer wg.Done()
-					delay := time.Duration(workerID-1) * 400 * time.Millisecond
+					delay := time.Duration(workerID-1) * 800 * time.Millisecond
 					if delay > 0 {
 						timer := time.NewTimer(delay)
 						select {
@@ -181,7 +150,8 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 						default:
 						}
 					}
-					worker(ctx, workerID, zoomURL, cam, wav, prefix, fake, manual)
+					// cam/wav unused on zoomer; worker still does rejoin loop
+					worker(ctx, workerID, zoomURL, "", "", pfx, fake, manual)
 				}()
 			}
 		}
