@@ -28,11 +28,31 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		return "error"
 	}
 
-	w := []int{1280, 1366, 1440, 1536, 1600, 1920}[rand.Intn(6)]
-	h := []int{720, 768, 800, 864, 900, 1080}[rand.Intn(6)]
-	ua := userAgents[rand.Intn(len(userAgents))]
-	locale := locales[rand.Intn(len(locales))]
-	tz := timezones[rand.Intn(len(timezones))]
+	// Стабильный RNG на весь жизненный цикл бота (по id)
+	rng := rand.New(rand.NewSource(time.Now().UnixNano() + int64(id)*9973))
+
+	w := []int{1280, 1366, 1440, 1536, 1600, 1920}[rng.Intn(6)]
+	h := []int{720, 768, 800, 864, 900, 1080}[rng.Intn(6)]
+	ua := userAgents[rng.Intn(len(userAgents))]
+	locale := locales[rng.Intn(len(locales))]
+	tz := timezones[rng.Intn(len(timezones))]
+
+	isWin := strings.Contains(ua, "Windows")
+	isMac := strings.Contains(ua, "Macintosh")
+	platform := "Linux"
+	navPlatform := "Linux x86_64"
+	if isWin {
+		platform = "Windows"
+		navPlatform = "Win32"
+	} else if isMac {
+		platform = "macOS"
+		navPlatform = "MacIntel"
+	}
+
+	hwConc := []int{4, 6, 8, 12, 16}[rng.Intn(5)]
+	devMem := []int{4, 8, 16}[rng.Intn(3)]
+	// seed для canvas/audio noise — один на бота
+	noiseSeed := rng.Intn(100000)
 
 	l := launcher.New().
 		Headless(false).
@@ -53,7 +73,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		Set("disable-backgrounding-occluded-windows", "true").
 		Set("disable-breakpad", "true").
 		Set("disable-component-extensions-with-background-pages", "true").
-		Set("disable-features", "IsolateOrigins,site-per-process,TranslateUI,BlinkGenPropertyTrees").
+		Set("disable-features", "IsolateOrigins,site-per-process,TranslateUI,BlinkGenPropertyTrees,AutomationControlled").
 		Set("disable-hang-monitor", "true").
 		Set("disable-ipc-flooding-protection", "true").
 		Set("disable-renderer-backgrounding", "true").
@@ -87,12 +107,28 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	grantMedia(page, "https://app.zoom.us")
 	grantMedia(page, "https://zoom.us")
 
-	// Расширенный anti-detect fingerprint spoof
-	page.MustEval(`(locale) => {
+	// CDP overrides до навигации
+	_ = proto.EmulationSetTimezoneOverride{TimezoneID: tz}.Call(page)
+	_ = proto.EmulationSetUserAgentOverride{
+		UserAgent:      ua,
+		AcceptLanguage: locale,
+		Platform:       platform,
+	}.Call(page)
+	_ = proto.EmulationSetDeviceMetricsOverride{
+		Width:             w,
+		Height:            h,
+		DeviceScaleFactor: 1,
+		Mobile:            false,
+		ScreenWidth:       w,
+		ScreenHeight:      h,
+	}.Call(page)
+
+	// Anti-detect JS — всё согласовано с UA/platform и seeded
+	page.MustEval(`(locale, navPlatform, hwConc, devMem, noiseSeed) => {
 		// webdriver
 		Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
 
-		// chrome object (более полный)
+		// chrome object
 		window.chrome = {
 			runtime: {
 				OnInstalledReason: { CHROME_UPDATE: 'chrome_update', INSTALL: 'install', SHARED_MODULE_UPDATE: 'shared_module_update', UPDATE: 'update' },
@@ -112,7 +148,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 		Object.defineProperty(navigator, 'languages', { get: () => langs });
 		Object.defineProperty(navigator, 'language', { get: () => locale });
 
-		// plugins (реалистичный PluginArray)
+		// plugins
 		Object.defineProperty(navigator, 'plugins', {
 			get: () => {
 				const arr = [
@@ -128,11 +164,10 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			}
 		});
 
-		// platform / hardware
-		const isWin = navigator.userAgent.includes('Windows');
-		Object.defineProperty(navigator, 'platform', { get: () => isWin ? 'Win32' : 'Linux x86_64' });
-		Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => [4, 6, 8, 12, 16][Math.floor(Math.random()*5)] });
-		Object.defineProperty(navigator, 'deviceMemory', { get: () => [4, 8, 16][Math.floor(Math.random()*3)] });
+		// platform / hardware — согласованы с UA
+		Object.defineProperty(navigator, 'platform', { get: () => navPlatform });
+		Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => hwConc });
+		Object.defineProperty(navigator, 'deviceMemory', { get: () => devMem });
 		Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 });
 
 		// permissions
@@ -143,14 +178,12 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 				origQuery(parameters)
 		);
 
-		// WebGL vendor/renderer
+		// WebGL — стабильный Intel
 		const getParameterProxyHandler = {
 			apply: function(target, ctx, args) {
 				const param = args[0];
 				const result = Reflect.apply(target, ctx, args);
-				// UNMASKED_VENDOR_WEBGL
 				if (param === 37445) return 'Intel Inc.';
-				// UNMASKED_RENDERER_WEBGL
 				if (param === 37446) return 'Intel Iris OpenGL Engine';
 				return result;
 			}
@@ -171,12 +204,17 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			if (gl2) addProxy(gl2, 'getParameter');
 		} catch (e) {}
 
-		// Canvas noise (лёгкий, стабильный на origin)
+		// Canvas noise — детерминированный по noiseSeed (один fingerprint на бота)
 		const toDataURL = HTMLCanvasElement.prototype.toDataURL;
 		HTMLCanvasElement.prototype.toDataURL = function() {
 			const ctx = this.getContext('2d');
 			if (ctx) {
-				const shift = { r: Math.floor(Math.random()*10)-5, g: Math.floor(Math.random()*10)-5, b: Math.floor(Math.random()*10)-5, a: Math.floor(Math.random()*10)-5 };
+				const shift = {
+					r: ((noiseSeed * 17) % 11) - 5,
+					g: ((noiseSeed * 31) % 11) - 5,
+					b: ((noiseSeed * 47) % 11) - 5,
+					a: ((noiseSeed * 13) % 7) - 3
+				};
 				const w = this.width, h = this.height;
 				if (w > 0 && h > 0 && w < 500 && h < 500) {
 					const imageData = ctx.getImageData(0, 0, Math.min(w,16), Math.min(h,16));
@@ -192,19 +230,20 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			return toDataURL.apply(this, arguments);
 		};
 
-		// AudioContext mild noise
+		// AudioContext mild noise (тоже seeded)
 		try {
 			const origGetChannelData = AudioBuffer.prototype.getChannelData;
 			AudioBuffer.prototype.getChannelData = function() {
 				const results = origGetChannelData.apply(this, arguments);
-				for (let i = 0; i < results.length; i += 100) {
-					results[i] = results[i] + Math.random() * 0.0001;
+				const step = 80 + (noiseSeed % 40);
+				for (let i = 0; i < results.length; i += step) {
+					results[i] = results[i] + ((noiseSeed % 1000) / 10000000);
 				}
 				return results;
 			};
 		} catch (e) {}
 
-		// mediaDevices (чтобы не было пустого списка)
+		// mediaDevices
 		try {
 			if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
 				const origEnum = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
@@ -220,35 +259,18 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			}
 		} catch (e) {}
 
-		// connection
+		// connection — почти стабильный
 		try {
 			Object.defineProperty(navigator, 'connection', {
 				get: () => ({
 					effectiveType: '4g',
-					rtt: 50 + Math.floor(Math.random()*50),
-					downlink: 8 + Math.random()*4,
+					rtt: 40 + (noiseSeed % 40),
+					downlink: 7 + ((noiseSeed % 50) / 10),
 					saveData: false
 				})
 			});
 		} catch (e) {}
-	}`, locale)
-
-	_ = proto.EmulationSetTimezoneOverride{TimezoneID: tz}.Call(page)
-
-	// Client hints / UA metadata если возможно
-	_ = proto.EmulationSetUserAgentOverride{
-		UserAgent: ua,
-		AcceptLanguage: locale,
-		Platform: func() string {
-			if strings.Contains(ua, "Windows") {
-				return "Windows"
-			}
-			if strings.Contains(ua, "Macintosh") {
-				return "macOS"
-			}
-			return "Linux"
-		}(),
-	}.Call(page)
+	}`, locale, navPlatform, hwConc, devMem, noiseSeed)
 
 	u := wcURL(rawURL)
 	if err := page.Navigate(u); err != nil {
@@ -257,10 +279,13 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	grantMedia(page, u)
 	grantMedia(page, "https://app.zoom.us")
 
-	humanDelay(400, 900)
+	// Более человечные паузы после загрузки
+	humanDelay(700, 1400)
 	microMove(page)
-	humanDelay(100, 250)
+	humanDelay(200, 450)
 	microMove(page)
+	humanDelay(150, 350)
+
 	if !waitForJoinForm(ctx, page, 5*time.Minute) && !isJoiningOrInMeeting(page) {
 		saveDebug(page, id, "join-form-timeout")
 		return "error"
@@ -274,14 +299,12 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	name := nextDisplayName(id, prefix, fake)
 	if !setNameReliable(ctx, page, name) {
-		// Never submit the join form while a name input is still visible and
-		// unverified, even if Zoom's page text says "connecting".
 		if stillOnJoinForm(page) || !isJoiningOrInMeeting(page) {
 			saveDebug(page, id, "name-fail")
 			return "error"
 		}
 	}
-	humanDelay(200, 450)
+	humanDelay(350, 700)
 
 	if isAccountLoginWall(page) {
 		saveDebug(page, id, "login-wall")
@@ -290,12 +313,12 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 
 	if el, err := firstNameInput(page); err == nil && el != nil {
 		_ = el.Click(proto.InputMouseButtonLeft, 1)
-		humanDelay(80, 160)
+		humanDelay(120, 220)
 		page.KeyActions().Press(input.Enter).MustDo()
-		humanDelay(600, 1100)
+		humanDelay(800, 1400)
 	} else {
 		page.KeyActions().Press(input.Enter).MustDo()
-		humanDelay(600, 1100)
+		humanDelay(800, 1400)
 	}
 
 	if isAccountLoginWall(page) {
@@ -320,7 +343,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 				break
 			}
 			page.KeyActions().Press(input.Enter).MustDo()
-			humanDelay(450, 850)
+			humanDelay(550, 1000)
 		}
 		if !joined {
 			if isAccountLoginWall(page) {
@@ -340,7 +363,7 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 	}
 
 	joinAt := time.Now()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(12 * time.Second)
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
@@ -376,10 +399,10 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 			}
 			return false;
 		}`)
-		if camOff != nil && micOff != nil && !camOff.Value.Bool() && !micOff.Value.Bool() && time.Since(joinAt) > 1200*time.Millisecond {
+		if camOff != nil && micOff != nil && !camOff.Value.Bool() && !micOff.Value.Bool() && time.Since(joinAt) > 1500*time.Millisecond {
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(120 * time.Millisecond)
 	}
 
 	ticker := time.NewTicker(500 * time.Millisecond)
@@ -402,12 +425,12 @@ func runBot(ctx context.Context, id int, rawURL, cam, wav, prefix string, fake b
 				saveDebug(page, id, "bot-blocked")
 				return "bot_blocked"
 			}
-			if time.Since(joinAt) < 15*time.Second || time.Since(lastMediaCheck) > 2*time.Second {
+			if time.Since(joinAt) < 18*time.Second || time.Since(lastMediaCheck) > 2*time.Second {
 				ensureAudioAndMic(page)
 				ensureVideo(page)
 				lastMediaCheck = time.Now()
 			}
-			if time.Since(joinAt) < 15*time.Second || connecting {
+			if time.Since(joinAt) < 18*time.Second || connecting {
 				continue
 			}
 			if botBlockRe.MatchString(text) || captchaRe.MatchString(text) {
